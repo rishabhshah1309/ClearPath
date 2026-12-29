@@ -127,6 +127,9 @@ def validated(response, copy, has_proof, *, comparing=False):
         result = {"answer": field(data["answer"], 2400), "rewrite": field(data["rewrite"], 5000, False), "findings": []}
         spec = SCHEMA["properties"]["findings"]["items"]
         for issue in data["findings"]:
+            prior_key = issue.pop("priorKey", "none") if comparing else "none"
+            if not isinstance(prior_key, str) or not re.fullmatch(r"none|p(?:[1-9]|1[0-2])", prior_key):
+                raise ValueError
             if set(issue) != set(spec["required"]):
                 raise ValueError
             entry = {k: field(issue[k], 1100, k != "quote") for k in spec["required"]}
@@ -140,6 +143,8 @@ def validated(response, copy, has_proof, *, comparing=False):
             ref = REFERENCES.get(entry.pop("reference"))
             if ref:
                 entry.update(label=ref[0], url=ref[1])
+            if prior_key != "none":
+                entry["priorKey"] = prior_key
             result["findings"].append(entry)
         if comparing:
             result["assessments"] = assessments if isinstance(assessments, list) and len(assessments) <= 12 else []

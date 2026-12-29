@@ -10,7 +10,7 @@ from clearpath.modules.preflight import scan
 
 def judgment(key="p1", **changes):
     return dict({"key": key, "status": "resolved", "location": "none", "quote": "",
-                 "reason": "The claim was removed.", "match": "none"}, **changes)
+                 "reason": "The claim was removed."}, **changes)
 
 
 def version(number, copy, findings=(), proof=None):
@@ -30,8 +30,8 @@ class ComparisonTests(unittest.TestCase):
         missing = dict(FINDING, title="Terms", source="missing", quote="")
         before = version(1, "Always eligible. " + DRAFT["copy"], [FINDING, promise, missing])
         after = version(2, "Everyone qualifies. Free cash.", [
-            dict(promise, quote="Everyone qualifies"), dict(FINDING, title="Bonus", quote="Free cash")])
-        rows = compare(before, after, judgment(), judgment("p2", status="outstanding", match="1"))
+            dict(promise, title="Reworded assurance", quote="Everyone qualifies", priorKey="p2"), dict(FINDING, title="Bonus", quote="Free cash")])
+        rows = compare(before, after, judgment(), judgment("p2", status="outstanding", quote="Everyone qualifies", location="copy"))
         self.assertEqual([r["status"] for r in rows], ["resolved", "outstanding", "unverified", "new", "new"])
         self.assertEqual(rows[1]["currentQuote"], "Everyone qualifies")
         self.assertEqual(rows[-2]["rule"], "affiliate")
@@ -41,7 +41,7 @@ class ComparisonTests(unittest.TestCase):
         before = version(1, DRAFT["copy"], [dict(FINDING, id="ai-1")])
         after = version(2, "Free cash. " + DRAFT["copy"].replace("199", "179"),
                         [dict(FINDING, id="ai-1", title="Unsupported bonus", quote="Free cash")])
-        rows = compare(before, after, judgment(match="1"))
+        rows = compare(before, after, judgment())
         self.assertEqual([r["status"] for r in rows], ["outstanding", "new"])
         self.assertEqual(rows[0]["currentQuote"], "$179/month")
 
@@ -52,6 +52,23 @@ class ComparisonTests(unittest.TestCase):
                           [judgment(location="evidence", quote="invented")],
                           [judgment(status="approved")], [judgment(match="1")]):
             self.assertEqual(compare(before, after, *judgments)[0]["status"], "unverified")
+
+    def test_combined_request_cannot_link_payment_to_disclosure_or_duplicate_guarantee(self):
+        proof = {"id": "original"}
+        guarantee = dict(base.PROOF, id="ai-1")
+        payment = dict(FINDING, id="ai-2")
+        previous = version(1, DRAFT["copy"], [guarantee, payment], proof)
+        request = dict(version=1, aiFindings=[guarantee, payment], note="Remove payment and guarantee.")
+        rows = rc.baseline({"changes": [request]}, previous)
+        disclosure = dict(base.PROOF, title="Affiliate disclosure", quote="We may earn a commission",
+                          priorKey="p1", url=rc.ai_review.preflight.AFFILIATE_RULE)
+        current = version(2, "Explore personal loans.", [disclosure, dict(guarantee, priorKey="p2")], proof)
+        results = rc.compare(previous, current, rows, current["aiPreflight"],
+                             [judgment(), judgment("p2", status="outstanding", location="proof",
+                                                   quote=guarantee["quote"])])["rows"]
+        self.assertEqual([r["status"] for r in results], ["resolved", "outstanding", "new", "new"])
+        self.assertEqual(results[1]["currentQuote"], guarantee["quote"])
+        self.assertEqual(results[-1]["title"], disclosure["title"])
 
     def test_missing_or_retained_proof_and_carryover(self):
         proof = {"id": "original"}

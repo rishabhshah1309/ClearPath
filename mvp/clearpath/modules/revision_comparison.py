@@ -13,9 +13,13 @@ creative and evidence, outstanding for partial fixes, paraphrases or contradicti
 for missing proof, illegible text or insufficient context. Examine the revised attachment itself
 for prior proof claims. An absent attachment does not prove correction. Give one concise reason,
 and a verbatim current quote with location copy, proof or evidence if available (otherwise none
-and empty quote). Also report current actionable risks in findings, including new risks. Set
-match to the ONE-BASED position in findings for the SAME continuing issue, or 'none'. Never link
-a new issue to an earlier one. Do not treat a prior issue as a current finding if corrected.
+and empty quote). Judge each key independently. The same reviewer note may refer to multiple
+claims. Apply ONLY the part relevant to that key. For example, after removing a payment amount
+but retaining an approval promise, resolve the payment and keep the promise outstanding.
+Report actionable risks in findings. For a continuing problem set its priorKey to the corresponding
+key and use the same quote in the assessment and finding. For newly identified problems always
+use priorKey 'none'. A claim found only in the attachment must use source proof. Do not report
+corrected issues as current findings.
 Leave rewrite empty. No approvals or legal determinations."""
 EMPTY = {"state": "skipped", "findings": []}
 
@@ -94,10 +98,12 @@ def schema():
     field = ai_review.choice
     text = ai_review.TEXT
     assessment = ai_review.obj(key=text, status=field("resolved", "outstanding", "unverified"),
-                               reason=text, location=field("none", "copy", "proof", "evidence"), quote=text,
-                               match=field("none", "1", "2", "3"))
-    return ai_review.obj(**ai_review.SCHEMA["properties"],
-                         assessments={"type": "array", "maxItems": 12, "items": assessment})
+                               reason=text, location=field("none", "copy", "proof", "evidence"), quote=text)
+    fields = ai_review.SCHEMA["properties"]
+    issue = ai_review.obj(**fields["findings"]["items"]["properties"],
+                          priorKey=field("none", *(f"p{i}" for i in range(1, 13))))
+    return ai_review.obj(answer=text, assessments={"type": "array", "maxItems": 12, "items": assessment},
+                         findings={**fields["findings"], "items": issue}, rewrite=text)
 
 
 def safe_assessment(values, key, current, has_proof):
@@ -135,15 +141,17 @@ def compare(before, current, rows, report, assessments=()):
         if result:
             status, reason, location, quote = (result[k] for k in ("status", "reason", "location", "quote"))
         rule = rules.get(row.get("rule"))
-        match = result and result["match"]
-        j = int(match) - 1 if match and match != "none" else -1
-        if j >= 0 and status == "resolved":
-            status, reason, j = "unverified", "Conflicting assessment. Check the current findings manually.", -1
-        if j >= len(findings):
-            status, reason = "unverified", "The current finding could not be matched. Verify it manually."
-            j = -1
-        if j < 0:
-            j = next((n for n, issue in enumerate(findings) if same_claim(row, issue)), -1)
+        # Never trust a model-generated array offset. A prior key is a hint only.
+        cited = {"source": location, "quote": quote}
+        def matches(issue):
+            if same_claim(row, issue) or normalized(row["title"]) == normalized(issue["title"]):
+                return True
+            if status != "outstanding" or issue.get("priorKey", "none") not in ("none", row["key"]):
+                return False
+            if row.get("rule") and issue.get("url") != ai_review.REFERENCES.get(row["rule"], (None, None))[1]:
+                return False
+            return same_claim(cited, issue) or (issue.get("priorKey") == row["key"] and not quote)
+        j = next((n for n, issue in enumerate(findings) if n not in linked and matches(issue)), -1)
         continuation = {}
         if j >= 0:
             linked.add(j)
@@ -151,6 +159,7 @@ def compare(before, current, rows, report, assessments=()):
             if issue.get("id"):
                 continuation["currentFinding"] = issue["id"]
             status, reason = "outstanding", issue["why"]
+            continuation["fix"] = issue["fix"]
             location, quote = issue["source"], issue["quote"]
         if rule:
             repeated.add(rule["id"])
@@ -171,7 +180,8 @@ def compare(before, current, rows, report, assessments=()):
         row = {"title": rule["title"], "rule": rule["id"], "source": "copy" if rule["excerpt"] else "missing",
                "quote": rule["excerpt"], "reason": rule["guidance"], "status": "new"}
         compared.append(row)
-        linked.update(n for n, issue in enumerate(findings) if same_claim(row, issue))
+        linked.update(n for n, issue in enumerate(findings) if same_claim(row, issue) or
+                      (issue["source"] == row["source"] == "missing" and issue.get("url") == rule["source"]))
     for j, issue in enumerate(findings):
         if j not in linked:
             compared.append({"title": issue["title"], "source": issue["source"], "quote": issue["quote"],
