@@ -145,3 +145,25 @@ test('only unresolved AI suggestions can be requested or block approval', async 
   assert.equal(pendingSuggestions(v).length,0);
   assert.ok(targets(ctx).includes(mark('approve')));
 });
+
+import { changes } from '../src/modules/versions/diff.js';
+import { accessUrl } from '../src/access.js';
+
+test('comparison preserves exact copy even for Unicode, deletion and long replacements', () => {
+  for (const [a,b] of [['$1,000.20\nAPR','\n$999.50 APR'],['offer 🟢',''],['','limited'],['Café ☕','Café ☕'],['a '.repeat(2000),'b '.repeat(2000)]]) {
+    assert.deepEqual(changes(a,b).map(parts=>parts.map(p=>p.text).join('')), [a,b]);
+  }
+  const changed=changes('Pay $199 per month','Pay $299 per month');
+  assert.deepEqual(changed.map(parts=>parts.filter(p=>p.changed).map(p=>p.text)),[['199'],['299']]);
+});
+
+test('handoff opens the placement with a credential-free link and limits intake shortcut to demo Marketing',()=>{
+  const link=accessUrl('live','compliance',{workspaceId:'id',recordId:'campaign',view:'placement'});
+  assert.equal(link,'/live/compliance?workspace=id&review=campaign&view=placement');
+  assert.equal(accessUrl('live','marketing',{view:'intake'}),'/live/marketing');
+  assert.equal(accessUrl('demo','marketing',{view:'intake'}),'/demo/marketing?view=intake');
+  const ctx=context('marketing');
+  ctx.screen='compare';
+  ctx.item.status='resubmitted';
+  assert.ok(targets(ctx).includes(mark('handoff')));
+});

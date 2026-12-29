@@ -12,9 +12,15 @@ Name the workspace and its two leads, then save their private access links separ
 
 **Quick evaluator path.** Select **Start guided demo**, open the two role links, and choose **Open guided case** in Compliance. The three sample cases cover an affiliate loan landing page, a credit card email, and a mortgage guide. Try the payment finding in the loan case. Keep the existing Marketing and Compliance tabs open to see each handoff.
 
+## Fast evaluator path
+
+From the [home page](https://clearpath-review-rose.vercel.app/), **Explore review queue** opens a fresh Compliance demo. Select a workload count to filter the queue. **Next review** opens the highest-priority eligible case across pages without claiming it. **Open guided case** starts the sample affiliate review.
+
+Request a change, switch to Marketing and send the sample revision. Compare highlighted copy, evidence and artwork side by side. Use **Open in Compliance** to return to the revised record. After approval, **Print summary** opens a printable decision history. **Download record** exports the structured JSON. Follow placement handoffs directly to the correction and verification forms. Holds are internal records and require separate coordination with the affiliate.
+
 ## Interactive walkthrough and on-device help
 
-Choose **Start walkthrough → New submission → Use sample creative**. Run preflight, submit and use **Open in Compliance** in the same tab. Try asking **Why is approval blocked?** in **Help**. Use **Show me** to locate the finding. Request a change, revise in Marketing and approve the corrected version in Compliance. Open the placement record, simulate a discrepancy and follow the hold through independent verification and release. Return to the submission for **Download record**.
+Choose **Start walkthrough → Use sample creative**. Run preflight, submit and use **Open in Compliance** in the same tab. Try asking **Why is approval blocked?** in **Help**. Use **Show me** to locate the finding. Request a change, revise in Marketing and approve the corrected version in Compliance. Open the placement record, simulate a discrepancy and follow the hold through independent verification and release. Return to the submission for **Download record**.
 
 **Help & AI** opens on any page. The walkthrough highlights real controls. **Next step** previews guidance without acting. Progress follows the saved review state and visible form. Closing the panel pauses guidance. The tab keeps the open or paused preference for each workspace. Questions clear on closing or moving to another review context.
 
@@ -24,7 +30,7 @@ Choose **Start walkthrough → New submission → Use sample creative**. Run pre
 2. After submission, open the same record in Compliance. Choose **AI review** and optionally select **Include proof** for the saved version’s PDF, PNG or JPEG. Ask “Does the proof match the payment claim? What should I ask Marketing to change?”
 3. Check the cited wording, supporting terms and reference links. **Copy suggestion** copies a draft for a person to edit. Use the existing request, revision and approval controls to record the decision. The model has no tools, write access or approval authority.
 
-**Try the integrated review.** Start a walkthrough and choose **New submission → Use PDF example → Run preflight**. The text omits an unsupported approval guarantee in the PDF. Preflight runs rule checks and AI on the draft, including its file. Review the result and submit. **Open in Compliance → Start review**. Verify the PDF and choose **Request revision** on an AI suggestion, or request all suggested fixes. Edit the instructions, then **Send to marketing**. **Open in Marketing → Revise submission → Use corrected proof → Resubmit version 2**. Check the new preflight and the original request in Compare versions.
+**Try the integrated review.** Start a walkthrough and choose **Use PDF example → Run preflight**. The text omits an unsupported approval guarantee in the PDF. Preflight runs rule checks and AI on the draft, including its file. Review the result and submit. **Open in Compliance → Start review**. Verify the PDF and choose **Request revision** on an AI suggestion, or request all suggested fixes. Edit the instructions, then **Send to marketing**. **Open in Marketing → Revise submission → Use corrected proof → Resubmit version 2**. Check the new preflight and the original request in Compare versions.
 
 - Marketing can run preflight explicitly. Submitting or resubmitting in the UI runs it automatically if the current draft was not checked. An unchanged preview is reused. Updating the copy, evidence or attachment invalidates the previous check. Retaining an earlier file checks it with the revised text.
 - **Use rule checks only** keeps the draft and file out of OpenAI for preflight. AI outages and budget limits show an incomplete status and leave manual review available. Bulk imports, legacy records and direct API submissions without a preflight receipt do not trigger paid review.

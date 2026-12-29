@@ -1,10 +1,11 @@
+import Audit from '../audit/Audit.jsx';
 import {Lifecycle,DecisionHistory} from '../lifecycle/Lifecycle.jsx';
 import RevisionReview, { DecisionReminder } from '../revision-comparison/RevisionReview.jsx';
 import { Assignment } from '../assignment/Assignment.jsx';
 import { useState } from 'react';
 import { Back, Button, ReviewButton, CommandForm, Copy, Field, Icon, Intro, Notice, Panel, Proof, Refresh, Status, Term, useWorkspaceUi } from '../../ui.jsx';
 import { activeHold, canVerify, day, download, isReviewWork, latest, openFindings, pendingSuggestions, openFollowup,
-  reviewTarget, roleNames, statusInfo, timestamp } from '../../shared.js';
+  reviewTarget, roleNames, caseStages, caseStage, statusInfo, timestamp } from '../../shared.js';
 import { FeedbackForm, RequestedChanges } from '../feedback/Feedback.jsx';
 import { Preflight } from '../preflight/Preflight.jsx';
 
@@ -23,6 +24,7 @@ function Record({ item, go }) {
     <p>{item.decision.rationale}</p><small>{item.decision.actor || 'Compliance'} · {timestamp(item.decision.at)}</small></Notice>}
     {activeHold(openFollowup(item)) && <p className="overdue">Affiliate placement on hold. Check the placement record before sharing this creative with the partner.</p>}
     <div className="form-actions"><Button data-guide="audit" glyph="download" variant="secondary" onClick={exportRecord}>Download record</Button>
+      <Button variant="secondary" glyph="file" onClick={()=>window.print()}>Print summary</Button>
       {canVerify(item) && <Button data-guide="placement" glyph="link" variant="secondary" onClick={() => go('placement', item.id)}>Open placement record</Button>}</div></Panel>;
 }
 function Activity({ item }) {
@@ -50,6 +52,8 @@ export default function Submission({ item, role, go, handoff }) {
   const reviewing = mine && item.status === 'in_review';
   const open = openFindings(version);
   const pendingAI=pendingSuggestions(version);
+  const placementCase = openFollowup(item);
+  const next = !marketing && workspace.nextReview;
   const queue = marketing ? 'My submissions' : 'Review queue';
 
   function openForm(mode, finding) {
@@ -68,7 +72,8 @@ export default function Submission({ item, role, go, handoff }) {
     try { await mutate(action, item, data); } catch (failure) { flash(failure.message); }
   }
 
-  return <><Back onClick={() => go('queue')}>{queue}</Back>
+  return <>{(item.decision || item.closure) && <Audit item={item} />}<div className="review-nav"><Back onClick={() => go('queue')}>{queue}</Back>
+    {next && next.id!==item.id && !form && <Button variant="bare" glyph="arrow" onClick={()=>go('detail', next.id)}>Next review · {next.reference}</Button>}</div>
     <Intro kicker={item.reference + ' / SUBMISSION'} title={item.title} detail={item.product + ' · ' + (item.partner || item.channel) + ' · Version ' + version.number}>
       <ReviewButton />
       {version.number > 1 && <Button data-guide="compare" glyph="compare" variant="secondary" onClick={() => go('compare', item.id)}>Compare versions</Button>}
@@ -78,13 +83,16 @@ export default function Submission({ item, role, go, handoff }) {
       {marketing && item.status === 'changes_requested' && <Button data-guide="revise" glyph="arrow" onClick={() => go('revise', item.id)}>Revise submission</Button>}
     </Intro>
     <div className="meta-band"><Status item={item} /><span><Icon name="clock" /> Launch {day(item.launch)}</span>
-      {isReviewWork(item) && <span>Review target · {day(reviewTarget(item))}</span>}<span>Next owner · {statusInfo[item.status][2]}</span><Refresh variant="bare" /></div>
+      {isReviewWork(item) && <span>Review target · {day(reviewTarget(item))}</span>}<span>Next owner · {placementCase ? caseStages[caseStage(placementCase)][1] : statusInfo[item.status][2]}</span><Refresh variant="bare" /></div>
+    {placementCase && <div className="case-banner"><div><strong>{activeHold(placementCase) ? 'Placement on hold' : 'Open placement discrepancy'}</strong>
+      <p>{placementCase.reference} · {caseStages[caseStage(placementCase)][0]}</p></div>
+      <Button onClick={()=>go('placement',item.id)} glyph="arrow">Review placement</Button></div>}
     <Assignment key={item.reviewer || 'none'} item={item} />
     {item.status==='expired' && <Notice>Approval expired on {item.decision.validThrough}. Pause distribution until a new decision is recorded.</Notice>}
     {reviewing && !me.permissions.includes('approve') && <Notice>Request changes or have a lead reassign this review for final approval.</Notice>}
     {version.number > 1 && <RevisionReview key={[item.id, version.number].join(':')} item={item} before={item.versions.at(-2)} after={version}
       followUp={reviewing ? followUp : undefined} />}
-    {handoff}
+    {((marketing && item.status!=='changes_requested') || (!marketing && !isReviewWork(item))) && handoff}
     <div className="detail-grid"><div className="column">
       <Record item={item} go={go} />
       <Panel title="Submitted creative"><Copy>{version.copy}</Copy><dl className="facts"><Term label="Channel">{item.channel}</Term>
@@ -99,12 +107,14 @@ export default function Submission({ item, role, go, handoff }) {
         <Term label="Decision date">{item.source.decisionDate}</Term>
         <Term label="Notes">{item.source.notes}</Term></dl></Panel>}
       <RequestedChanges change={item.changes.at(-1)} /><DecisionHistory item={item} />
+      {((marketing && item.status==='changes_requested') || (!marketing && isReviewWork(item))) && handoff}
       <Lifecycle item={item} reviewing={reviewing} mine={mine} />
     </div><div className="column">
       {reviewing && form?.mode === 'approve' && !open.length && <ApproveForm item={item} version={version} />}
       {reviewing && form && <FeedbackForm key={form.mode + (form.finding?.id || form.followUp?.title || '')} item={item} {...form} />}
-      {reviewing && pendingAI.length>0 && <Notice><strong>Approval paused · {pendingAI.length} AI {pendingAI.length===1?'finding':'findings'}</strong><p>Choose Review finding to record evidence or dismiss a suggestion. Request a revision for unresolved risks.</p></Notice>}
-      {reviewing && open.length > 0 && <Notice><strong>Approval paused</strong><p>Resolve the open rule checks or request a revision from Marketing.</p></Notice>}
+      {reviewing && (pendingAI.length>0 || open.length>0) && <Notice><strong>Approval paused</strong>
+        <p>{[open.length ? open.length+' open rule '+(open.length===1?'check':'checks') : '',pendingAI.length ? pendingAI.length+' AI '+(pendingAI.length===1?'finding':'findings') : ''].filter(Boolean).join(' · ')}</p>
+        <p>Check each flag against the proof. Record a decision or request a revision.</p></Notice>}
       <Preflight version={version} item={item} {...(reviewing ? {
         onResolve: finding => openForm('disposition', finding), onRequest: finding => openForm('feedback', finding),
         onReopen: finding => run('finding_disposition', { findingId: finding.id, outcome: 'reopen' }),

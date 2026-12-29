@@ -123,8 +123,18 @@ def view(workspace, user, now, selected=None, query=None):
                          sum(bool(r.get("placement", {}).get("followups")) for r in summaries)]
     result["total"] = len(rows)
     status, owner, search = query.get("status", "all"), query.get("owner", "all"), query.get("q", "").strip().casefold()
+    lane = query.get("lane")
+    def in_lane(r):
+        if lane == "ready":
+            return r["status"] in active[:2]
+        if lane == "overdue":
+            return r["status"] in active and (r.get("reviewDue") or r["launch"]) < today
+        if lane in ("in_review", "changes_requested"):
+            return r["status"] == lane
+        return True
+
     def matches(r):
-        return ((owner != "unassigned" or r["status"] in lifecycle.ACTIVE or bool(r.get("placement", {}).get("followups")))
+        return (in_lane(r) and (owner != "unassigned" or r["status"] in lifecycle.ACTIVE or bool(r.get("placement", {}).get("followups")))
                 and (status == "all" or status == r["status"])
                 and (owner == "all" or owner == (assignment.current(workspace, r) or "unassigned"))
                 and (not search or any(search in (v or "").casefold() for v in
@@ -133,6 +143,16 @@ def view(workspace, user, now, selected=None, query=None):
         high = any(f["severity"] == "High" for f in r["versions"][-1]["findings"])
         return (0 if r["status"] in active else 1 if r["status"] == "changes_requested" else 2,
                 r.get("priority") != "urgent", r.get("reviewDue") or r["launch"], not high)
+    # Pick the next eligible review across all pages without claiming it.
+    if user["role"] == "compliance":
+        candidates = (r for r in summaries if r["status"] in active
+                      and (not selected or selected["id"] != r["id"])
+                      and assignment.eligible(user, r)
+                      and (assignment.current(workspace, r) == user["id"]
+                           or (not assignment.current(workspace, r) and r["status"] in active[:2])))
+        next_item = min(candidates, key=priority, default=None)
+        if next_item:
+            result["nextReview"] = {k: next_item[k] for k in ("id", "title", "reference")}
     if query.get("list") == "placements":
         matches_rows = [r for r in summaries if r["channel"] == "Affiliate" and (r["status"] == "approved" or (r["status"] == "expired" and r.get("placement", {}).get("followups")))]
         matches_rows.sort(key=lambda r: not bool(r.get("placement", {}).get("followups")))

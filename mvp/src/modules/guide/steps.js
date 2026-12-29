@@ -63,7 +63,7 @@ function placementGuide({ item, workspace, guided, ui }) {
 
 // Progress reflects the case state, independent of browsing the step list.
 export function practiceProgress({ practice, screen, item, ui, workspace }) {
-  if (!practice || !workspace || ['team', 'imports', 'placements'].includes(screen)) return '';
+  if (!practice || !workspace || ['team', 'imports', 'placements', 'notifications', 'analytics'].includes(screen)) return '';
   if (!item && screen === 'queue' && workspace.total) return 'Practice · Open your campaign';
   let stage = ui.scanned ? 2 : 1;
   if (item) {
@@ -85,7 +85,7 @@ export function plan(ctx) {
     if (ctx.linksReady && ui.links) return task('Choose a session',
       link('marketing', 'Start as Marketing', 'Open Marketing to submit a creative or import an existing tracker. Keep each personal access link private.'),
       link('compliance', 'Review as Compliance', 'Open Compliance for the review queue, decisions, team settings and placement verification.'));
-    if (!mode) return task('Getting started', link('tour', 'Try both roles', 'Open the demo and choose Start walkthrough to practice on a fictional campaign. No live data is changed.'),
+    if (!mode) return task('Getting started', link('tour', 'Try both roles', 'Choose Start walkthrough to submit a fictional campaign, or Explore review queue to begin in Compliance.'),
       step('.role-grid', 'Choose a workspace', 'The demo expires after seven days. Live workspaces retain submitted files, reviews and decisions.'));
     return demo ? task('Practice the workflow', link('practice', 'Start the walkthrough', 'Create a fresh demo and follow one affiliate campaign through Marketing and Compliance.'))
       : task('Set up a live workspace', step('[name=name]', 'Name the team', 'Choose a recognizable workspace name.'),
@@ -135,7 +135,7 @@ export function plan(ctx) {
     step('[name=copy]', 'Check the revised copy', 'Address the requested change and confirm current evidence. Retain a previous proof only when it is still accurate.'),
     note('Summarize the changes', 'Explain exactly what changed so the reviewer can check it quickly.'),
     submit('Resubmit the new version', 'Preflight checks the updated copy and selected proof again. The earlier version is preserved.'));
-  if (screen === 'compare') return task('Compare versions', comparison, step('.compare-grid', 'Compare both versions', 'Inspect removed and added text, evidence and proof changes. Use the selectors above to compare other versions.'), back);
+  if (screen === 'compare') return task('Compare versions', comparison, marketing && item.status==='resubmitted' && pass, step('.compare-grid', 'Compare both versions', 'Inspect removed and added text, evidence and proof changes. Use the selectors above to compare other versions.'), back);
   const version = latest(item);
   const open = openFindings(version);
   const checkRevision = version.number > 1 && comparison;

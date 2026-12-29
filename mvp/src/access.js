@@ -37,10 +37,11 @@ export function clearLegacyAccess() {
   save(legacyKey, null);
 }
 
-export function accessUrl(mode, role, { workspaceId, recordId, token } = {}) {
+export function accessUrl(mode, role, { workspaceId, recordId, token, view } = {}) {
   const query = new URLSearchParams();
   if (workspaceId) query.set('workspace', workspaceId);
   if (recordId) query.set('review', recordId);
+  if (view === 'placement' && recordId || view === 'intake' && mode === 'demo' && role === 'marketing' && !recordId) query.set('view', view);
   const search = query.toString();
   const fragment = token ? '#session=' + encodeURIComponent(token) : '';
   return '/' + mode + (role ? '/' + role : '') + (search ? '?' + search : '') + fragment;
@@ -57,5 +58,7 @@ export function pageAccess() {
   const role = path?.[2] || null;
   const token = fromLink || legacy || (role ? savedAccess(mode, role, workspaceId) : null);
   if (fromLink) history.replaceState(null, '', location.pathname + location.search);
-  return { mode, role, workspaceId, recordId, token };
+  const view = recordId && query.get('view')==='placement' ? 'placement' :
+    !recordId && mode==='demo' && role==='marketing' && query.get('view')==='intake' ? 'intake' : null;
+  return { mode, role, workspaceId, recordId, token, view };
 }

@@ -41,7 +41,7 @@ function Corrections({ record }) {
     <details className="observation" key={correction.id} open={index === 0}>
       <summary>Correction {record.corrections.length - index} <small>· {timestamp(correction.at)}</small></summary>
       <dl className="facts"><Term label="Corrected URL">{correction.url}</Term><Term label="Correction summary">{correction.note}</Term></dl>
-      <Copy>{correction.copy}</Copy><Proof proof={correction.proof} />
+      <Copy>{correction.copy}</Copy><Proof inline={false} proof={correction.proof} />
     </details>)}</Panel>;
 }
 function CaseFields({ record, correction }) {
@@ -139,7 +139,7 @@ export function Placement({ item, role, go, guided }) {
       <Button data-guide="submission" glyph="file" variant="secondary" onClick={() => go('detail', item.id)}>Open submission</Button><Refresh /></Intro>
     {item.status==='expired' && <Notice>Approval expired. Complete the open case and keep distribution paused until a fresh approval.</Notice>}
     <CaseSummary item={item} record={record} />
-    {record && !record.closedAt && record.owner !== role && <Handoff mode={workspace.mode} role={role}
+    {record && !record.closedAt && record.owner !== role && <Handoff placement mode={workspace.mode} role={role}
       workspaceId={workspaceId} recordId={item.id} flash={flash} />}
     <div className="detail-grid"><div className="column"><Panel title={'Approved version ' + approved.number}>
       <Copy>{approved.copy}</Copy><dl className="facts"><Term label="Approved URL">{item.url}</Term></dl></Panel>

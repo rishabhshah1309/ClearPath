@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from 'react';
+import { useEffect, createContext, useContext, useState } from 'react';
 import { statusInfo, textFields } from './shared.js';
 
 const paths = {
@@ -75,12 +75,28 @@ export function ProofField({ previous, label = 'Creative proof (optional)' }) {
     <small>PDF, PNG or JPEG up to 2 MB.</small></label>
     {previous && <label className="check-field"><input name="keepProof" type="checkbox" />Keep the previous proof if no replacement is selected</label>}</>;
 }
-export function Proof({ proof }) {
+function ImageProof({proof}) {
+  const {loadProof,openProof}=useWorkspaceUi();
+  const [src,setSrc]=useState('');
+  useEffect(()=>{
+    let active=true, objectUrl;
+    loadProof(proof.id).then(({url})=>{
+      if(!active) URL.revokeObjectURL(url);
+      else { objectUrl=url; setSrc(url); }
+    }).catch(()=>{ if(active) setSrc('error'); });
+    return ()=>{ active=false; if(objectUrl) URL.revokeObjectURL(objectUrl); };
+  },[proof.id]);
+  if(!src || src==='error') return <small>{src?'Preview unavailable. Download the original to verify.':'Loading artwork…'}</small>;
+  return <button type="button" className="inline-proof" onClick={()=>openProof(proof.id,true)} aria-label={'Enlarge '+proof.name}>
+    <img src={src} alt={proof.name}/></button>;
+}
+export function Proof({ proof, inline=true }) {
   const { openProof } = useWorkspaceUi();
   if (!proof) return null;
-  return <div className="proof-row"><div><strong>{proof.name}</strong><small>{Math.max(1, Math.ceil(proof.size / 1024))} KB · Saved with this version</small></div>
+  return <>{inline && proof.type.startsWith('image/') && <ImageProof key={proof.id} proof={proof}/>}
+    <div className="proof-row"><div><strong>{proof.name}</strong><small>{Math.max(1, Math.ceil(proof.size / 1024))} KB · Saved with this version</small></div>
     <div className="form-actions">{proof.type.startsWith('image/') && <Button glyph="file" variant="secondary" onClick={() => openProof(proof.id, true)}>View proof</Button>}
-      <Button glyph="download" variant="secondary" onClick={() => openProof(proof.id, false)}>Download proof</Button></div></div>;
+      <Button glyph="download" variant="secondary" onClick={() => openProof(proof.id, false)}>Download proof</Button></div></div></>;
 }
 export function ActionRow({ label, glyph = 'arrow', error, children }) {
   return <div className="form-end"><p className="form-error" role="alert">{error}</p>{children}

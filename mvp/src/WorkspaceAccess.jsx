@@ -4,28 +4,41 @@ import { roleNames } from './shared.js';
 import { Button, Field, Icon, Panel } from './ui.jsx';
 
 const roles = Object.entries(roleNames);
-const portal = {
-  demo: { title: 'Guided demo', description: 'Run the full review with sample campaigns and both role links.', link: 'Open demo', glyph: 'file' },
-  live: { title: 'Live workspace', description: 'Store campaign submissions, creative files, and audit history in a private workspace.', link: 'Open live workspace', glyph: 'shield' },
-};
-const steps = [
-  ['file', 'Marketing submits', 'Collect creative and supporting evidence.'],
-  ['shield', 'Compliance reviews', 'Resolve findings and approve a specific version.'],
-  ['link', 'Teams remediate', 'Verify affiliate corrections before releasing a hold.'],
+const stages = [
+  ['file','Submit a campaign','Attach the artwork, offer terms and exact copy.'],
+  ['shield','Resolve findings','Compare revisions and record a decision.'],
+  ['link','Check the live placement','Track affiliate corrections through release.'],
 ];
 
-export function Portal() {
-  return <div className="landing"><section className="hero">
-    <div className="hero-copy"><h1>Marketing compliance review</h1>
-      <p>Review campaign creative, record decisions, and verify live affiliate placements.</p>
-      <a className="button primary hero-actions" data-guide="tour" href="/demo?walkthrough=1"><Icon name="guide" />Try the walkthrough</a></div>
-    <ol className="how" aria-label="Review workflow">{steps.map(([glyph, title, detail]) =>
-      <li key={title}><Icon name={glyph} /><div><strong>{title}</strong><small>{detail}</small></div></li>)}</ol>
-  </section><div className="role-grid">{Object.entries(portal).map(([mode, entry]) =>
-    <article key={mode} className="panel role-card"><span className="callout-icon"><Icon name={entry.glyph} /></span>
-      <h2>{entry.title}</h2><p>{entry.description}</p>
-      <a className={'button ' + (mode === 'live' ? 'primary' : 'secondary')} href={accessUrl(mode)}>{entry.link}<Icon name="arrow" /></a>
-    </article>)}</div></div>;
+export function Portal({ start, error }) {
+  return <div className="landing portal">
+    <section className="hero">
+      <div className="hero-copy">
+        <div className="eyebrow">ClearPath Financial · Marketing operations</div>
+        <h1>Marketing compliance review</h1>
+        <p>See which campaigns need attention, review changes against the original evidence and keep a record of every decision.</p>
+        <div className="hero-actions">
+          <Button onClick={()=>start('queue')} glyph="queue">Explore review queue</Button>
+          <Button data-guide="tour" variant="secondary" glyph="guide" onClick={()=>start('tour')}>Start walkthrough</Button>
+        </div>
+        <small>Both demos use fictional campaigns. No sign-in required.</small>
+        {error && <p className="landing-error" role="alert">{error}</p>}
+      </div>
+      <div className="portal-flow"><h2>From draft to release</h2>
+        <ol className="how">{stages.map(([glyph,title,detail])=><li key={title}>
+          <Icon name={glyph}/><div><strong>{title}</strong><small>{detail}</small></div>
+        </li>)}</ol>
+      </div>
+    </section>
+    <div className="role-grid">
+      <article className="panel role-card"><span className="callout-icon"><Icon name="guide"/></span>
+        <h2>Practice workspace</h2><p>Try a blank demo, open separate role links or return to a demo in this tab.</p>
+        <a className="button secondary" href="/demo">Demo options<Icon name="arrow"/></a></article>
+      <article className="panel role-card"><span className="callout-icon"><Icon name="shield"/></span>
+        <h2>Live workspace</h2><p>Set up or return to a persistent team workspace with private access links.</p>
+        <a className="button secondary" href="/live">Open live workspace<Icon name="arrow"/></a></article>
+    </div>
+  </div>;
 }
 
 function RoleLinks({ mode, links, flash }) {
@@ -71,7 +84,7 @@ export function WorkspaceLauncher({ mode, links, create, practice, error, flash 
         }}><Field label="Workspace name" name="name" required limit={80} placeholder="e.g. ClearPath Marketing" />
           <div className="fields"><Field label="Marketing lead" name="marketer" placeholder="Full name" required limit={64} />
             <Field label="Compliance lead" name="reviewer" placeholder="Full name" required limit={64} /></div>
-          <small>The Compliance lead manages team access and assignments. Save each private link for its named owner.</small>
+          <small>Use fictional or redacted material for this prototype. Anyone with a private link can act as its owner. Save and share each link separately.</small>
           <Button type="submit" glyph="plus">Create live workspace</Button></form>
       </Panel>}
     {error && <p className="form-error" role="alert">{error}</p>}
@@ -80,7 +93,7 @@ export function WorkspaceLauncher({ mode, links, create, practice, error, flash 
   </div>;
 }
 
-export function RoleAccess({ mode, role, workspaceId, recordId, error }) {
+export function RoleAccess({ mode, role, workspaceId, recordId, view, error }) {
   const [message, setMessage] = useState('');
   function join(event) {
     event.preventDefault();
@@ -93,7 +106,7 @@ export function RoleAccess({ mode, role, workspaceId, recordId, error }) {
       setMessage('Use the ' + roleNames[role] + ' access link for this workspace.');
       return;
     }
-    history.replaceState(null, '', accessUrl(mode, role, { workspaceId: scope.workspaceId, recordId, token }));
+    history.replaceState(null, '', accessUrl(mode, role, { workspaceId: scope.workspaceId, recordId, view, token }));
     location.reload();
   }
   return <div className="landing"><section className="workspace-lead"><a className="back" href={accessUrl(mode)}>← Workspace setup</a>
@@ -106,17 +119,17 @@ export function RoleAccess({ mode, role, workspaceId, recordId, error }) {
     </form></Panel></div>;
 }
 
-export function Handoff({ mode, role, workspaceId, recordId, flash }) {
+export function Handoff({ mode, role, workspaceId, recordId, flash, placement = false }) {
   const target = role === 'marketing' ? 'compliance' : 'marketing';
   const label = roleNames[target];
-  const href = accessUrl(mode, target, { workspaceId, recordId });
+  const href = accessUrl(mode, target, { workspaceId, recordId, view: placement ? 'placement' : '' });
   async function copy() {
     try { await navigator.clipboard.writeText(new URL(href, location.origin).href); flash('Review link copied.'); }
     catch { flash('Open the review and copy its address.'); }
   }
   return <section className="handoff" aria-label="Review handoff"><div>
     <strong>{role === 'marketing' ? 'Compliance handoff' : 'Marketing view'}</strong>
-    <p>{role === 'marketing' ? 'Open this submission in the Compliance workspace.' : 'Open the same submission in the Marketing workspace.'}</p></div>
+    <p>{placement ? 'Continue this placement case as ' + label + '.' : mode==='demo' ? 'Switch roles on this record in the same tab.' : 'Share the review link. Your teammate needs separate access.'}</p></div>
     <div className="form-actions"><a data-guide="handoff" className="button secondary" href={href}>Open in {label}<Icon name="arrow" /></a>
       <Button variant="bare" glyph="copy" onClick={copy}>Copy review link</Button></div></section>;
 }

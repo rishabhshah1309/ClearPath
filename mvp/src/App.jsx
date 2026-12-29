@@ -48,7 +48,7 @@ export default function App() {
   const [links, setLinks] = useState(null);
   const [workspace, setWorkspace] = useState(null);
   const [loading, setLoading] = useState(Boolean(token.current));
-  const [route, setRoute] = useState({ screen: entry.recordId ? 'detail' : 'queue', id: entry.recordId });
+  const [route, setRoute] = useState({ screen: entry.view || (entry.recordId ? 'detail' : 'queue'), id: entry.recordId });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
@@ -73,7 +73,7 @@ export default function App() {
     if (screen === 'queue' && !route.id) setFilters({ page: 1 });
     if (validated.current) {
       const { mode, role, workspaceId } = validated.current;
-      history.replaceState(null, '', accessUrl(mode, role, { workspaceId, recordId: id }));
+      history.replaceState(null, '', accessUrl(mode, role, { workspaceId, recordId: id, view: screen }));
     }
     if (main.current) main.current.focus({ preventScroll: true });
     window.scrollTo(0, 0);
@@ -135,7 +135,7 @@ export default function App() {
         validated.current = { ...scope, role: next.role };
         rememberAccess(next.mode, next.role, activeToken);
         clearLegacyAccess();
-        history.replaceState(null, '', accessUrl(next.mode, next.role, { workspaceId: scope.workspaceId, recordId: entry.recordId }));
+        history.replaceState(null, '', accessUrl(next.mode, next.role, { workspaceId: scope.workspaceId, recordId: entry.recordId, view:entry.view }));
       }
       if (poll && state.workspace?.teamRevision === next.teamRevision) {
         if (main.current?.querySelector('form')) return;
@@ -207,10 +207,12 @@ export default function App() {
     try {
       return await run(async () => {
         const created = await request(null, 'POST', { action: 'create', mode: entry.mode, ...fields });
-        for (const role of Object.keys(roleNames)) rememberAccess(entry.mode, role, created[role]);
-        if (practice && created.mode === 'demo') {
+        for (const role of Object.keys(roleNames)) rememberAccess(created.mode, role, created[role]);
+        if (practice === 'queue' && created.mode === 'demo') {
+          location.assign(accessUrl('demo','compliance',{workspaceId:created.id,token:created.compliance}));
+        } else if (practice && created.mode === 'demo') {
           rememberGuide(created.id, 'practice');
-          location.assign(accessUrl('demo', 'marketing', { workspaceId: created.id, token: created.marketing }));
+          location.assign(accessUrl('demo', 'marketing', { workspaceId: created.id, token: created.marketing, view:'intake' }));
         } else setLinks(created);
         return true;
       });
@@ -284,11 +286,14 @@ export default function App() {
       }
     });
   }
-  async function openProof(id, preview) {
-    try {
+  async function loadProof(id) {
       const data = await request(token.current, 'GET', undefined, '/api/workspace?proof=' + encodeURIComponent(id));
       const bytes = Uint8Array.from(atob(data.data), character => character.charCodeAt(0));
-      const url = URL.createObjectURL(new Blob([bytes], { type: data.type }));
+      return {url:URL.createObjectURL(new Blob([bytes], { type: data.type })),data};
+  }
+  async function openProof(id, preview) {
+    try {
+      const {url,data} = await loadProof(id);
       if (preview && data.type.startsWith('image/')) setProof({ url, name: data.name });
       else download(url, data.name);
     } catch (failure) {
@@ -302,6 +307,7 @@ export default function App() {
   const listProps = { workspace, filters, setFilters, go };
   const mode = workspace?.mode || entry.mode;
   const workspaceId = validated.current?.workspaceId;
+  const handoff = item && <Handoff {...{ mode, role, workspaceId, flash }} recordId={item.id} placement={!!openFollowup(item)} />;
   const guided = mode === 'demo' && item && (item.id === workspace.demoId || item.title === 'Personal loan landing page');
   const { screen } = route;
   const practice = () => create({ sample: false }, true);
@@ -311,7 +317,7 @@ export default function App() {
     <Button glyph="refresh" onClick={() => refresh(true)}>Try again</Button><Button variant="bare" onClick={() => leave()}>Leave session</Button></div>;
   else if (!role && entry.role) content = <RoleAccess {...entry} error={error} />;
   else if (!role && mode) content = <WorkspaceLauncher {...{ mode, links, create, practice, error, flash }} />;
-  else if (!role) content = <Portal />;
+  else if (!role) content = <Portal error={error} start={path=>create({mode:'demo',sample:path==='queue'},path)} />;
   else if (route.id && !item) content = <div className="form-actions"><p role="status">Opening submission…</p>
     <Button variant="bare" onClick={() => refresh(true)}>Retry</Button><Button variant="bare" onClick={() => go('queue')}>Back to queue</Button></div>;
   else if (screen === 'analytics' && role === 'compliance') content = <Analytics {...listProps} />;
@@ -322,15 +328,15 @@ export default function App() {
   else if (screen === 'placements') content = <Placements items={workspace.submissions} {...listProps} />;
   else if (screen === 'placement' && item && canVerify(item)) content = <Placement key={item.id} {...{ item, role, go, guided }} />;
   else if (screen === 'revise' && item?.status === 'changes_requested' && role === 'marketing') content = <Revise {...{ item, go, guided }} />;
-  else if (screen === 'compare' && item?.versions.length > 1) content = <Compare key={item.id} {...{ item, go }} />;
+  else if (screen === 'compare' && item?.versions.length > 1) content = <Compare key={item.id} {...{ item, go }} handoff={role==='marketing' && item.status==='resubmitted' ? handoff : null} />;
   else if (item && screen !== 'queue') content = <Submission key={item.id + ':' + item.revision} {...{ item, role, go }}
-    handoff={<Handoff {...{ mode, role, workspaceId, flash }} recordId={item.id} />} />;
+    handoff={handoff} />;
   else content = <>
     {route.id && !item && <p className="notice-box warn unavailable-record" role="status">This submission is unavailable in your workspace.</p>}
     <Queue {...listProps} />
   </>;
 
-  return <WorkspaceUi.Provider value={{ workspace, workspaceId, api, busy, refresh, flash, openProof, preflight, mutate, openReview: () => guideRef.current?.review() }}>
+  return <WorkspaceUi.Provider value={{ workspace, workspaceId, api, busy, refresh, flash, loadProof, openProof, preflight, mutate, openReview: () => guideRef.current?.review() }}>
     <header id="top"><div className="brand-area"><button className="brand brand-button" type="button" onClick={() => role ? go('queue') : location.assign('/')}>
       <span className="brand-mark"><Icon name="shield" /></span>ClearPath<span className="brand-light"> Financial</span></button>
       <span className="brand-separator" /><span className="brand-context">Marketing Compliance</span></div>

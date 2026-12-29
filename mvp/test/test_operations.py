@@ -27,6 +27,31 @@ class Operations(unittest.TestCase):
     def bulk(self, rows, op, **data):
         return dict(action="bulk", operation=op, items=[dict(id=r["id"], revision=r["revision"]) for r in rows], **data)
 
+    def test_queue_lanes_and_next_eligible_review(self):
+        a = self.submit(title="Deadline", launch="2027-01-01")
+        b = self.submit(title="Later", launch="2027-01-15")
+        c = self.compliance
+        def queue(lane):
+            return self.send(c, query="page=1&lane="+lane)
+        self.assertEqual(queue("ready")["count"], 2)
+        self.assertEqual(queue("ready")["nextReview"]["id"], a["id"])
+        self.assertNotIn("nextReview", self.send(self.marketing))
+        self.assertEqual(self.send(c,query="review="+a["id"])["nextReview"]["id"], b["id"])
+        a = self.act("claim", a)
+        self.now += timedelta(days=1)
+        self.assertEqual(queue("in_review")["count"], 1)
+        self.assertEqual([r["id"] for r in queue("overdue")["submissions"]], [a["id"]])
+        a = self.act("request_changes", a, note="Check offer.")
+        self.assertEqual(queue("changes_requested")["count"], 1)
+        self.assertEqual(queue("overdue")["count"], 0)
+        r = self.member()
+        self.act("assign", b, reviewer=r["user"]["id"])
+        self.assertNotIn("nextReview",queue("ready"))
+        self.assertEqual(self.send(r["token"])["nextReview"]["id"],b["id"])
+        a = self.act("revise", a, copy=CORRECTED+" Updated.", evidence="PL-2", note="Verified.")
+        self.assertEqual(queue("ready")["count"],2)
+        self.assertEqual(queue("ready")["nextReview"]["id"],a["id"])
+
     def test_bulk_atomic_permissions_stale_request_replay_and_order(self):
         c = self.compliance
         r = self.member()

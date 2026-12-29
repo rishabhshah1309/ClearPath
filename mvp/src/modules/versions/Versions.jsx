@@ -1,3 +1,4 @@
+import {changes} from './diff.js';
 import RevisionReview from '../revision-comparison/RevisionReview.jsx';
 import { useRef, useState } from 'react';
 import { Back, Button, ReviewButton, useWorkspaceUi, Field, Intro, Panel, Proof, ProofField, Term } from '../../ui.jsx';
@@ -38,37 +39,38 @@ export function Revise({ item, go, guided }) {
         {controls}
       </form></div></Panel><RequestedChanges change={item.changes.at(-1)} /></div></>;
 }
-function Diff({ copy, other, style }) {
-  const remaining = new Map();
-  for (const line of other.split('\n')) remaining.set(line, (remaining.get(line) || 0) + 1);
-  return copy.split('\n').map((line, index) => {
-    const count = remaining.get(line) || 0;
-    if (count) remaining.set(line, count - 1);
-    const text = line || '\u00a0';
-    return <div key={index} className={'diff-line ' + (count ? '' : style)}>{count ? text : style === 'removed' ? <del>{text}</del> : <ins>{text}</ins>}</div>;
-  });
+function Diff({ parts, tag:Tag }) {
+  return <div className="word-diff">{parts.map((p,i)=>p.changed ? <Tag key={i}>{p.text}</Tag> : p.text)}</div>;
 }
 function Selector({ label, versions, value, onChange }) {
   return <label className="filter">{label}<select value={value} onChange={event => onChange(Number(event.target.value))}>
     {versions.map(({ number }) => <option key={number} value={number}>Version {number}</option>)}</select></label>;
 }
-export function Compare({ item, go }) {
+export function Compare({ item, go, handoff }) {
   const [later, setLater] = useState(latest(item).number);
   const [earlier, setEarlier] = useState(later - 1);
   const after = item.versions.find(version => version.number === later);
   const before = item.versions.find(version => version.number === Math.min(earlier, later - 1));
   const change = item.changes.find(entry => entry.version === before.number);
+  const [removed,added] = changes(before.copy,after.copy);
+  const [oldTerms,newTerms] = changes(before.evidence,after.evidence);
   const evidenceChanged = before.evidence !== after.evidence;
   const proofChanged = before.proof?.id !== after.proof?.id;
   return <><Back onClick={() => go('detail', item.id)}>Submission</Back>
     <Intro kicker={item.reference + ' / VERSION HISTORY'} title="Compare versions" detail={item.title} />
+    {handoff}
     <div className="compare-controls"><Selector label="Earlier version" versions={item.versions.filter(version => version.number < later)} value={before.number} onChange={setEarlier} />
       <Selector label="Later version" versions={item.versions.slice(1)} value={later} onChange={setLater} /></div>
     <RevisionReview key={[item.revision,before.number,after.number].join(':')} item={item} before={before} after={after} />
-    <div className="compare-grid"><Panel title={'Version ' + before.number}><Diff copy={before.copy} other={after.copy} style="removed" />
-      {evidenceChanged && <dl className="facts"><Term label="Previous evidence">{before.evidence}</Term></dl>}{proofChanged && <Proof proof={before.proof} />}</Panel>
-      <Panel title={'Version ' + after.number}><Diff copy={after.copy} other={before.copy} style="added" />
-        <dl className="facts">{evidenceChanged && <Term label="Updated evidence">{after.evidence}</Term>}<Term label="Revision summary">{after.note}</Term></dl>
+    <div className="change-summary">
+      <span>{before.copy===after.copy?'Copy unchanged':'Copy edited'}</span>
+      <span>{evidenceChanged?'Evidence edited':'Evidence unchanged'}</span>
+      <span>{proofChanged ? after.proof ? before.proof?'Proof replaced':'Proof added' : 'Proof removed' : after.proof?'Same proof':'No attachment'}</span>
+    </div>
+    <div className="compare-grid"><Panel title={'Version ' + before.number}><Diff parts={removed} tag="del" />
+      {evidenceChanged && <dl className="facts"><Term label="Previous evidence"><Diff parts={oldTerms} tag="del" /></Term></dl>}{proofChanged && <Proof proof={before.proof} />}</Panel>
+      <Panel title={'Version ' + after.number}><Diff parts={added} tag="ins" />
+        <dl className="facts">{evidenceChanged && <Term label="Updated evidence"><Diff parts={newTerms} tag="ins" /></Term>}<Term label="Revision summary">{after.note}</Term></dl>
         {proofChanged && (after.proof ? <Proof proof={after.proof} /> : <p>The revision removes the prior proof.</p>)}</Panel></div>
     <div className="detail-grid spaced"><RequestedChanges change={change} /><Preflight version={after} /></div></>;
 }

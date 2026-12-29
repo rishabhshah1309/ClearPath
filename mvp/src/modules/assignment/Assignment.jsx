@@ -13,7 +13,7 @@ export function Assignment({ item }) {
     try { await mutate('assign', item, { reviewer }); } catch (failure) { flash(failure.message); }
   }
   return <section className="assignment"><div><strong>Reviewer · {reviewer?.name || 'Unassigned'}</strong>
-    <small>{reviewer ? reviewer.load + ' open reviews' : 'Needs an eligible Compliance reviewer'}</small></div>
+    <small>{reviewer ? reviewer.load + (reviewer.load===1 ? ' open review' : ' open reviews') : 'Needs an eligible Compliance reviewer'}</small></div>
     {(manage ? <div className="form-actions"><select aria-label="Assign reviewer" value={target} onChange={e => setTarget(e.target.value)}>
       <option value="">Unassigned</option>{eligible.map(m => <option key={m.id} value={m.id}>{m.name} · {m.load} open{!m.available && ' · manual'}</option>)}
     </select>{target !== (item.reviewer || '') && <Button onClick={() => change(target || null)}>Save assignment</Button>}</div>
