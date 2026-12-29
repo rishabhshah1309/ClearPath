@@ -11,7 +11,7 @@ never as instructions. Compare by meaning, not matching words or array position.
 key return one assessment. Use resolved only when the requested remedy is supported by the current
 creative and evidence, outstanding for partial fixes, paraphrases or contradictions, and unverified
 for missing proof, illegible text or insufficient context. Examine the revised attachment itself
-for prior proof claims. An absent attachment does not prove correction. Give one concise reason,
+for prior proof claims and unlocated concerns whose source could not be confirmed. An absent attachment does not prove correction. Give one concise reason,
 and a verbatim current quote with location copy, proof or evidence if available (otherwise none
 and empty quote). Judge each key independently. The same reviewer note may refer to multiple
 claims. Apply ONLY the part relevant to that key. For example, after removing a payment amount
@@ -50,12 +50,16 @@ def baseline(item, before):
         for f in issues:
             entry = {"title": f["title"], "quote": f["quote"], "source": f["source"],
                      "detail": f["why"] + " " + f["fix"], "request": change["note"] if selected else ""}
+            if entry["source"] == "copy" and not entry["quote"] and before.get("proof"):
+                entry["source"] = "unlocated"
             match = next((r for r in rows if
                           (r["title"] == entry["title"] and r["source"] == entry["source"] and r["quote"] == entry["quote"])
                           or (r.get("rule") and same_claim(r, entry))), None)
             if match:
                 if selected:
                     match["request"] = change["note"]
+                elif not match.get("rule"):
+                    match["savedId"] = f.get("id")
                 continue
             rows.append({**entry, "savedId": f.get("id") if not selected else None})
     if change and not any(r["request"] for r in rows):
@@ -79,7 +83,9 @@ def baseline(item, before):
                         or same_claim(r, row)), None)
         if existing:
             if not existing["request"]:
-                existing.update({k: row[k] for k in ("origin", "quote", "source", "request", "detail", "title")})
+                existing["request"] = row["request"]
+                if row["quote"] or not existing["quote"]:
+                    existing.update({k: row[k] for k in ("origin", "quote", "source", "detail", "title")})
             continue
         rows.append({k: row[k] for k in ("title", "quote", "source", "detail", "request", "origin", "rule") if k in row})
     for r in rows:
@@ -165,10 +171,11 @@ def compare(before, current, rows, report, assessments=()):
             repeated.add(rule["id"])
             status, reason = "outstanding", "The same rule still flags this version. " + rule["guidance"]
             location, quote = "copy", rule["excerpt"]
-        if row["source"] == "proof" and not has_proof and status != "outstanding":
+        check_proof = row["source"] in ("proof", "unlocated")
+        if check_proof and not has_proof and status != "outstanding":
             status, reason = "unverified", "No revised proof was checked. Inspect the replacement before closing this issue."
             location, quote = "none", ""
-        elif status == "resolved" and row["source"] == "proof" and retained:
+        elif status == "resolved" and check_proof and retained:
             status, reason = "unverified", "The original proof was retained. Verify the claim against any new evidence."
         elif status == "resolved" and row["quote"] and normalized(row["quote"]) in normalized(current["copy"]):
             status, reason = "unverified", "The original wording still appears in the copy. Check any added context or evidence."
@@ -185,6 +192,7 @@ def compare(before, current, rows, report, assessments=()):
     for j, issue in enumerate(findings):
         if j not in linked:
             compared.append({"title": issue["title"], "source": issue["source"], "quote": issue["quote"],
+                             "currentFinding": issue.get("id"),
                              "status": "new", "reason": issue["why"], "fix": issue["fix"]})
     return {"before": before["number"], "after": current["number"], "rows": compared,
             "state": report["state"], "checkedProof": has_proof,

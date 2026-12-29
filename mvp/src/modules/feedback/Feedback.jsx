@@ -26,7 +26,10 @@ export function FeedbackForm({ item, mode, finding, followUp }) {
   return <Panel title="Request changes"><CommandForm action="request_changes" item={item} label="Send to marketing" glyph="chat">
     {finding && <><p>Finding · {finding.title}</p><input type="hidden" name="findingId" value={finding.id} /></>}
     {followUp && <p>Revision follow-up · {followUp.title}</p>}
-    <Field label="Copy excerpt (optional)" name="quote" value={quote?.slice(0, 320)} limit={320} />
+    {followUp?.issue ? <>
+      <Citation issue={followUp.issue} proofName={latest(item).proof?.name} />
+      <input type="hidden" name="aiFindingIds" value={followUp.issue.id} />
+    </> : <Field label="Copy excerpt (optional)" name="quote" value={quote?.slice(0, 320)} limit={320} />}
     <Field label="Requested change" name="note" value={followUp?.note} required rows={4} autoFocus />
   </CommandForm></Panel>;
 }

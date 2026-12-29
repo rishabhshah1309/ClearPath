@@ -45,7 +45,9 @@ findings. Keep observations that need no change in the answer. When a word limit
 aim well below it and never claim to have met a word count. For follow-ups answer the specific question, omit redundant issues.
 For each issue give a short title, source, short VERBATIM quote from copy or proof (empty for omissions),
 why it matters, and a precise fix or evidence request. Quote copy exactly, without ellipses.
-Use 'missing' with empty quote for omissions. Only select proof when attached. Provide a usable complete
+Use 'missing' with empty quote for omissions. Only select proof when attached. Before using
+source copy, verify the quote occurs verbatim in the copy field. For text in an attached
+document or image that does not appear in copy, always use source proof and transcribe it. Provide a usable complete
 short revised ad in rewrite when useful, otherwise an empty string. Keep total under 450 words."""
 
 

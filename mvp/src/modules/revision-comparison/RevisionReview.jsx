@@ -6,7 +6,7 @@ const groups = [
   ['outstanding', 'Outstanding', 'amber'], ['new', 'New issues', 'rose'],
   ['unverified', 'Needs verification', 'blue'], ['resolved', 'Resolved', 'teal'],
 ];
-const labels = { copy: 'Creative copy', proof: 'Attachment', evidence: 'Evidence', missing: 'Omission', request: 'Reviewer request' };
+const labels = { unlocated: 'Check copy and proof', copy: 'Creative copy', proof: 'Attachment', evidence: 'Evidence', missing: 'Omission', request: 'Reviewer request' };
 
 function FindingRow({ row, item, after, followUp }) {
   const [, label, tone] = groups.find(([id]) => id === row.status);
@@ -17,10 +17,10 @@ function FindingRow({ row, item, after, followUp }) {
     <div className="revision-title"><Badge color={tone}>{isNew ? 'New' : label}</Badge><strong>{row.title}</strong>
       {row.rule && <small>Rule check</small>}</div>
     <div className="revision-evidence">
-      {!isNew && <div><small>V{row.origin} · {source(original, row.source)}</small>
+      {!isNew && <div><small>V{row.origin} · {source(original, row.source === 'copy' && !row.quote && original?.proof ? 'unlocated' : row.source)}</small>
         {row.quote && <blockquote>{row.quote}</blockquote>}
         {row.request ? <p><b>Requested change</b> {row.request}</p> : !row.quote && <p>{row.detail}</p>}</div>}
-      <div><small>V{after.number} · {source(after, isNew ? row.source : row.location) || 'Assessment'}</small>
+      <div><small>V{after.number} · {source(after, isNew ? row.source : row.currentQuote ? row.location : 'none') || 'Assessment'}</small>
         {(isNew ? row.quote : row.currentQuote) && <blockquote>{isNew ? row.quote : row.currentQuote}</blockquote>}
         <p>{row.reason}</p>{row.fix && <p><b>Suggested fix</b> {row.fix}</p>}</div>
     </div>
@@ -85,7 +85,7 @@ export default function RevisionReview({ item, before, after, followUp }) {
           row={row} item={item} after={after} followUp={followUp} />)}</div>
         {!rows.length && result.state === 'complete' && <p>No findings to reconcile. Confirm the evidence and placement before approval.</p>}
       </>}
-      {result?.state !== 'complete' && <p className="revision-warning">AI comparison unavailable for this pair. Review the prior request and both versions manually.</p>}
+      {result?.state !== 'complete' && <p className="revision-warning">{result ? 'AI comparison incomplete.' : 'No saved comparison for this pair.'} Review the prior request and both versions manually.</p>}
       {canRun && <div className="revision-recheck">
         <small>Send the earlier findings and change request, revised copy, evidence and any revised proof to OpenAI for a session-only comparison.</small>
         <Button variant="secondary" glyph="sparkle" disabled={busy || loading} onClick={compare}>{loading ? 'Comparing…' : 'Compare with AI'}</Button>

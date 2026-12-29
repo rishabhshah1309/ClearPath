@@ -4,7 +4,7 @@ import { Button, CommandForm, Field } from '../../ui.jsx';
 export function Citation({ issue, proofName }) {
   return <div className="ai-citation">
     <small>{issue.source === 'proof' ? 'Attachment · ' + (proofName || 'Verify against original file') :
-      issue.source === 'copy' ? 'Creative copy' : 'Missing information'}</small>
+      issue.source === 'copy' ? (issue.quote ? 'Creative copy' : 'Verify source in original creative') : 'Missing information'}</small>
     <strong>{issue.title}</strong>
     {issue.quote && <blockquote>{issue.quote}</blockquote>}
   </div>;

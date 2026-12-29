@@ -51,7 +51,10 @@ export default function Submission({ item, role, go, handoff }) {
     const quote = row.status === 'new' ? row.quote : row.currentQuote;
     const location = row.status === 'new' ? row.source : row.location;
     const note = row.fix || row.request || ('Please address ' + row.title + '. ' + row.reason);
-    setForm({ mode: 'feedback', followUp: { title: row.title, note, quote: location === 'copy' ? quote : '' } });
+    const issue = version.aiPreflight?.findings.find(f => f.id === row.currentFinding);
+    const finding = !issue && version.findings.find(f => f.id === row.rule);
+    setForm({ mode: 'feedback', finding, followUp: { title: row.title, note, issue,
+      quote: location === 'copy' ? quote : '' } });
   }
   async function run(action, data) {
     try { await mutate(action, item, data); } catch (failure) { flash(failure.message); }

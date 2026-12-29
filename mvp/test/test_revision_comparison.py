@@ -82,6 +82,21 @@ class ComparisonTests(unittest.TestCase):
             third = compare(after, v3, judgment())
             self.assertEqual((third[0]["status"], third[0]["origin"]), ("resolved", 1))
 
+    def test_unlocated_copy_quote_requires_proof_and_followup_keeps_the_current_citation(self):
+        original = version(1, CORRECTED, [dict(base.PROOF, source="copy", quote="")], {"id": "pdf"})
+        self.assertEqual(compare(original, version(2, CORRECTED), judgment())[0]["status"], "unverified")
+        current_issue = dict(base.PROOF, id="ai-1", priorKey="p1")
+        current = version(2, CORRECTED, [current_issue], {"id": "pdf"})
+        rows = compare(original, current, judgment(status="outstanding"))
+        self.assertEqual(rows[0]["currentFinding"], "ai-1")
+        current["aiPreflight"]["comparison"] = {"rows": rows}
+        request = dict(version=2, aiFindings=[current_issue], note="Replace the proof.")
+        next_rows = rc.baseline({"changes": [request]}, current)
+        self.assertEqual(len(next_rows), 1)
+        self.assertEqual(next_rows[0]["request"], request["note"])
+        self.assertEqual(next_rows[0]["source"], "proof")
+        self.assertEqual(next_rows[0]["origin"], 2)
+
     def test_unchecked_excess_rows_stay_visible(self):
         earlier = version(1, CORRECTED, [dict(FINDING, title=str(i), quote=str(i)) for i in range(13)])
         self.assertEqual(len(rc.context(rc.baseline({"changes": []}, earlier))), 12)
