@@ -11,7 +11,7 @@ from urllib.parse import parse_qs
 from uuid import uuid4
 
 from clearpath import index
-from clearpath.modules import ai_preflight, ai_review, imports, team
+from clearpath.modules import ai_preflight, ai_review, imports, revision_comparison, team
 from clearpath.common import AppError, read_text, require_role, timestamp, utc_now
 from clearpath.storage import encode_json, unpack_directory
 from clearpath.workflow import apply, build_sample
@@ -149,6 +149,9 @@ class WorkspaceService:
         action = command.get("action")
         if action == "create":
             return self.create(command, now), 201
+        if action == "compare_revision":
+            store, workspace, user = self.read_session(environ, now)
+            return revision_comparison.on_demand(store, self.stores["demo"], workspace, user, command, now), 200
         if action == "ai_review":
             store, workspace, user = self.read_session(environ, now)
             result = ai_review.review(store, self.stores["demo"], workspace, user, command, now)

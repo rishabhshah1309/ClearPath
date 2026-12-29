@@ -1,3 +1,4 @@
+import RevisionReview, { DecisionReminder } from '../revision-comparison/RevisionReview.jsx';
 import { Assignment } from '../assignment/Assignment.jsx';
 import { useState } from 'react';
 import { Back, Button, ReviewButton, CommandForm, Copy, Field, Icon, Intro, Notice, Panel, Proof, Refresh, Status, Term, useWorkspaceUi } from '../../ui.jsx';
@@ -27,6 +28,7 @@ function Activity({ item }) {
 function ApproveForm({ item, version }) {
   const label = 'Approve version ' + version.number;
   return <Panel title={label}><CommandForm item={item} action="approve" label={label} glyph="check">
+    <DecisionReminder version={version} />
     <Field label="Approval rationale" name="note" required rows={3} autoFocus />
     <label className="check-field"><input name="confirmed" type="checkbox" required />I reviewed version {version.number}, its evidence, and its intended placement.</label>
   </CommandForm></Panel>;
@@ -45,6 +47,12 @@ export default function Submission({ item, role, go, handoff }) {
   function openForm(mode, finding) {
     setForm(current => current?.mode === mode && current.finding?.id === finding?.id ? null : { mode, finding });
   }
+  function followUp(row) {
+    const quote = row.status === 'new' ? row.quote : row.currentQuote;
+    const location = row.status === 'new' ? row.source : row.location;
+    const note = row.fix || row.request || ('Please address ' + row.title + '. ' + row.reason);
+    setForm({ mode: 'feedback', followUp: { title: row.title, note, quote: location === 'copy' ? quote : '' } });
+  }
   async function run(action, data) {
     try { await mutate(action, item, data); } catch (failure) { flash(failure.message); }
   }
@@ -62,6 +70,8 @@ export default function Submission({ item, role, go, handoff }) {
       {isReviewWork(item) && <span>Review target · {day(reviewTarget(item))}</span>}<span>Next owner · {statusInfo[item.status][2]}</span><Refresh variant="bare" /></div>
     <Assignment key={item.reviewer || 'none'} item={item} />
     {reviewing && !me.permissions.includes('approve') && <Notice>Request changes or have a lead reassign this review for final approval.</Notice>}
+    {version.number > 1 && <RevisionReview key={[item.id, version.number].join(':')} item={item} before={item.versions.at(-2)} after={version}
+      followUp={reviewing ? followUp : undefined} />}
     {handoff}
     <div className="detail-grid"><div className="column">
       <Panel title="Submitted creative"><Copy>{version.copy}</Copy><dl className="facts"><Term label="Channel">{item.channel}</Term>
@@ -78,7 +88,7 @@ export default function Submission({ item, role, go, handoff }) {
       <RequestedChanges change={item.changes.at(-1)} /><Record item={item} go={go} />
     </div><div className="column">
       {reviewing && form?.mode === 'approve' && !open.length && <ApproveForm item={item} version={version} />}
-      {reviewing && form && <FeedbackForm key={form.mode + (form.finding?.id || '')} item={item} {...form} />}
+      {reviewing && form && <FeedbackForm key={form.mode + (form.finding?.id || form.followUp?.title || '')} item={item} {...form} />}
       {reviewing && open.length > 0 && <Notice><strong>Approval paused</strong><p>Resolve the open rule checks or request a revision from Marketing.</p></Notice>}
       <Preflight version={version} item={item} {...(reviewing ? {
         onResolve: finding => openForm('disposition', finding), onRequest: finding => openForm('feedback', finding),

@@ -1,3 +1,4 @@
+import RevisionReview from '../revision-comparison/RevisionReview.jsx';
 import { useRef, useState } from 'react';
 import { Back, Button, ReviewButton, useWorkspaceUi, Field, Intro, Panel, Proof, ProofField, Term } from '../../ui.jsx';
 import { fill, latest, sampleProof, sampleRevision } from '../../shared.js';
@@ -63,6 +64,7 @@ export function Compare({ item, go }) {
     <Intro kicker={item.reference + ' / VERSION HISTORY'} title="Compare versions" detail={item.title} />
     <div className="compare-controls"><Selector label="Earlier version" versions={item.versions.filter(version => version.number < later)} value={before.number} onChange={setEarlier} />
       <Selector label="Later version" versions={item.versions.slice(1)} value={later} onChange={setLater} /></div>
+    <RevisionReview key={[item.revision,before.number,after.number].join(':')} item={item} before={before} after={after} />
     <div className="compare-grid"><Panel title={'Version ' + before.number}><Diff copy={before.copy} other={after.copy} style="removed" />
       {evidenceChanged && <dl className="facts"><Term label="Previous evidence">{before.evidence}</Term></dl>}{proofChanged && <Proof proof={before.proof} />}</Panel>
       <Panel title={'Version ' + after.number}><Diff copy={after.copy} other={before.copy} style="added" />

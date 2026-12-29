@@ -66,7 +66,7 @@ export function useDraftPreflight(item = null) {
         reset(); setRulesOnly(e.target.checked);
       }} />Use rule checks only</label>
       <small>{rulesOnly ? 'AI is off. Compliance will need to check attachments manually.' :
-        'Preflight and submission send copy, evidence and the selected or retained file to OpenAI. Remove personal data and credentials first.'}</small>
+        'Preflight and submission send copy, evidence, any selected or retained file and prior findings and change requests for revisions to OpenAI. Remove personal data and credentials first.'}</small>
     </div>
     <div id="draft-findings" aria-live="polite">
       {checking && !report && <p className="ai-checking" role="status"><Icon name="sparkle" />

@@ -7,7 +7,7 @@ from uuid import uuid4
 
 from clearpath import index
 from clearpath.common import AppError, require_role, require_status, timestamp
-from clearpath.modules import ai_review, assignment
+from clearpath.modules import ai_review, assignment, revision_comparison as comparison
 from clearpath.modules.intake import intake_details
 from clearpath.modules.versions import snapshot
 from clearpath.storage import encode_json
@@ -65,8 +65,13 @@ def prepare(store, budget_store, workspace, user, command, now):
         details = intake_details(command)
     draft = snapshot(details, command, previous["number"] + 1 if previous else 1, "")
     response = {"findings": draft["findings"]}
+    prior = comparison.baseline(item, previous) if previous else None
+    draft["proof"] = None
     if command.get("rulesOnly") is True:
-        return {**response, "aiPreflight": {"state": "skipped", "findings": []}}
+        report = dict(comparison.EMPTY)
+        if previous:
+            report["comparison"] = comparison.compare(previous, draft, prior, report)
+        return {**response, "aiPreflight": report}
     proof = None
     proof_id = command.get("proofId")
     if proof_id:
@@ -80,18 +85,23 @@ def prepare(store, budget_store, workspace, user, command, now):
         proof = store.read_proof(workspace["id"], proof_id)
         if not proof:
             raise AppError(422, "The previous proof is unavailable. Upload a replacement.")
+    draft["proof"] = {"id": proof_id} if proof else None
     scope = binding(user, details, draft, proof_id or None, item and item["id"], item and item["revision"])
     request = {"draft": {"product": details["product"], "channel": details["channel"],
                          "copy": draft["copy"], "evidence": draft["evidence"]},
                "question": PROMPT, "includeProof": bool(proof)}
+    assessments = []
     try:
-        result = ai_review.review(store, budget_store, workspace, user, request, now, draft_proof=proof)
+        result = ai_review.review(store, budget_store, workspace, user, request, now, draft_proof=proof, prior=prior)
+        assessments = result.get("assessments", [])
         report = report_for(result, now)
     except AppError as exc:
         report = {"state": "unavailable", "message": str(exc), "at": timestamp(now), "findings": []}
     except Exception as exc:
         logging.warning("AI preflight unavailable (%s)", type(exc).__name__)
         report = {"state": "unavailable", "message": "AI review could not finish.", "at": timestamp(now), "findings": []}
+    if previous:
+        report["comparison"] = comparison.compare(previous, draft, prior, report, assessments)
     return {**response, "aiPreflight": report, "preflightId": stage(store, workspace, now, scope, report)}
 
 
@@ -100,7 +110,10 @@ def attach(store, workspace, user, command, item, now):
     revision = command["action"] == "revise"
     ticket = command.get("preflightId")
     if not ticket:
-        version["aiPreflight"] = {"state": "skipped", "findings": []}
+        report = version["aiPreflight"] = dict(comparison.EMPTY)
+        if revision:
+            previous = item["versions"][-2]
+            report["comparison"] = comparison.compare(previous, version, comparison.baseline(item, previous), report)
         return
     scope = binding(user, item, version, (version.get("proof") or {}).get("id"),
                     item["id"] if revision else None, command.get("revision") if revision else None)

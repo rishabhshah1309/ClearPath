@@ -37,9 +37,20 @@ The server authenticates the workspace and enforces product scope. Saved reviews
 
 The model is GPT-5.4 mini. Structured results are validated, quoted copy is checked against the original and reference URLs come from a fixed server list. Suggested rewrites are checked again with preflight. A missing standalone commission disclosure in a recognized form is restored from the source. Other changes to recognized affiliate disclosures disable the copy button for that suggestion. This check only covers phrases recognized by the sample rules. Proof transcriptions, interpretations and edits can be wrong. Compare them against the original before use. No model output is executed. Suggestions do not replace human review.
 
-A private daily usage counter shared across demo and live deployments limits each workspace to 4 requests per minute and 16 per UTC day, with 100 per UTC day across the site. Attempts count even on provider errors. PDF input is checked against a 12,000-token request limit. Generated output is capped at 1,450 tokens. These limits constrain usage and do not guarantee a dollar ceiling. Run `npm test` to test access control, request and output validation, budgets and failures without API charges.
+A private daily usage counter shared across demo and live deployments limits each workspace to 4 requests per minute and 16 per UTC day, with 100 per UTC day across the site. Attempts count even on provider errors. PDF input is checked against a 12,000-token request limit. Generated output is capped at 1,450 tokens plus 125 per prior concern for revision comparisons, up to 2,950 tokens. These limits constrain usage and do not guarantee a dollar ceiling. Run `npm test` to test access control, request and output validation, budgets and failures without API charges.
 
 The walkthrough uses the [Scribe Guide Me](https://support.scribehow.com/articles/2872363521-how-to-launch-guide-me-for-interactive-walkthroughs) and [Sidekick](https://support.scribehow.com/articles/8006769210-using-scribe-sidekick) interaction patterns. [OpenScribe](https://github.com/sammargolis/OpenScribe) is a medical transcription project. ClearPath uses its own guidance logic and interface, with no recording or transcription dependency.
+
+## Review a revision before approval
+
+After resubmitting the PDF example, open **Compare versions** or **Submission → Open in Compliance → Start review**. Select a count in **Revision comparison** to filter the evidence. Review the original quote, the edited change request, and what changed. Use **Request follow-up** to draft a further revision for Marketing. The assigned reviewer edits and sends it.
+
+- **Outstanding** includes recurring rule checks and AI findings that persist or were only partly fixed.
+- **New issues** are current rule or AI findings without an earlier match. This is relative to the findings available on the earlier version.
+- **Needs verification** covers missing or conflicting assessments, missing proof and uncertain corrections. Check the actual files.
+- **Resolved** indicates that the model found evidence for a correction. Compliance still checks the originals, addresses open rules and records the approval rationale.
+
+The same revision preflight request compares up to 12 prior concerns with the revised copy, evidence and selected proof. It includes prior quotes, guidance and applicable reviewer notes, including unresolved concerns from older rounds. Extra concerns remain for manual review. The comparison is saved with the submitted version and included in the record export. When a saved comparison is unavailable or you select a different pair, Compliance can use **Compare with AI** for a session-only check. This sends the selected later version and its proof with earlier concerns to OpenAI and uses one review from the budget. Existing decisions and versions stay unchanged.
 
 ## Onboard a team
 
@@ -83,6 +94,7 @@ Each workflow module has a React folder and a Python file. The React components 
 | Reviewer assignment | [assignment/](src/modules/assignment/) | [assignment.py](clearpath/modules/assignment.py) |
 | Intake | [intake/](src/modules/intake/) | [intake.py](clearpath/modules/intake.py) |
 | Queue and routing | [queue/](src/modules/queue/) | [queue.py](clearpath/modules/queue.py) |
+| Revision comparison | [revision-comparison/](src/modules/revision-comparison/) | [revision_comparison.py](clearpath/modules/revision_comparison.py) |
 | Preflight | [preflight/](src/modules/preflight/) | [preflight.py](clearpath/modules/preflight.py) |
 | Review feedback | [feedback/](src/modules/feedback/) | [feedback.py](clearpath/modules/feedback.py) |
 | Revisions and version comparison | [versions/](src/modules/versions/) | [versions.py](clearpath/modules/versions.py) |

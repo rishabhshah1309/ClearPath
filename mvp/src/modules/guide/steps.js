@@ -12,6 +12,7 @@ const assignment = step('.assignment', 'Check the reviewer', 'The owner must cov
 const evidence = step('.detail-grid .copy', 'Read the submitted copy', 'Compare the exact claims with the supporting offer evidence, proof and intended placement.');
 const review = link('claim', 'Start the review', 'Choose Start review to take responsibility for this version. The review tools appear once it is saved.');
 const findings = step('.finding-count', 'Inspect preflight findings', 'Read each flag and its source. Check the actual offer and placement, even if no automated check fired.');
+const comparison = link('comparison', 'Check what changed', 'Review the original findings against the revision. Inspect outstanding and new issues, then confirm any items that need verification.');
 const audit = link('audit', 'Save the decision record', 'Download the JSON record for the approved version, rationale, findings, activity and placement history.');
 const placement = link('placement', 'Open the placement record', 'Follow the approved creative to its affiliate page. A placement hold is tracked separately from the creative approval.');
 const overview = step('.queue-tools', 'Find work in the queue', 'Search by title, file or legacy ID. Filter by status or reviewer, then open a creative by its title.');
@@ -132,9 +133,10 @@ export function plan(ctx) {
     step('[name=copy]', 'Check the revised copy', 'Address the requested change and confirm current evidence. Retain a previous proof only when it is still accurate.'),
     note('Summarize the changes', 'Explain exactly what changed so the reviewer can check it quickly.'),
     submit('Resubmit the new version', 'Preflight checks the updated copy and selected proof again. The earlier version is preserved.'));
-  if (screen === 'compare') return task('Compare versions', step('.compare-grid', 'Compare both versions', 'Inspect removed and added text, evidence and proof changes. Use the selectors above to compare other versions.'), back);
+  if (screen === 'compare') return task('Compare versions', comparison, step('.compare-grid', 'Compare both versions', 'Inspect removed and added text, evidence and proof changes. Use the selectors above to compare other versions.'), back);
   const version = latest(item);
   const open = openFindings(version);
+  const checkRevision = version.number > 1 && comparison;
   const mine = me.id === item.reviewer;
   if (item.decision) {
     const record = openFollowup(item);
@@ -147,7 +149,7 @@ export function plan(ctx) {
     marketing ? link('revise', 'Revise the submission', 'Read the requested change and cited excerpt, then choose Revise submission.') : pass, findings);
   if (marketing) return task('Compliance review', pass, assignment, findings);
   if (!mine && (item.reviewer || item.authors.includes(me.id) || item.status === 'in_review')) return task('Reviewer assignment', assignment, evidence);
-  if (item.status !== 'in_review') return task('Begin review', review, evidence, findings,
+  if (item.status !== 'in_review') return task('Begin review', review, checkRevision, evidence, findings,
     version.number > 1 && link('compare', 'Compare revisions', 'Inspect additions, removals and supporting evidence before deciding.'));
   if (ui.command === 'request_changes') return task('Request changes',
     note('Describe the fix', guided ? 'Ask Marketing to remove the unsupported monthly payment or substantiate it with the complete offer terms.' : 'Identify the problem and the concrete change or evidence you need.'),
@@ -161,10 +163,10 @@ export function plan(ctx) {
     submit('Record approval', 'Choose Approve version ' + version.number + ' only if ready. ClearPath keeps an audit record of this decision.'));
   const ai = version.aiPreflight?.findings?.length ? link('ai-change', 'Review an AI suggestion',
     'Check the excerpt against the actual file or copy. Choose Request revision to edit a suggested fix, then send it to Marketing.') : null;
-  return open.length ? task('Resolve the findings', findings,
+  return open.length ? task('Resolve the findings', checkRevision, findings,
     link('finding-change', 'Request a change', guided ? 'Select Request change on the payment finding to carry the cited excerpt into the feedback form.' : 'Select Request change on the relevant finding to ask Marketing for a correction.'),
     ai, link('disposition', 'Or document evidence', 'If a flag is resolved with evidence or does not apply, choose Address finding and document why.'))
-    : task('Decide on version ' + version.number, ai, evidence,
+    : task('Decide on version ' + version.number, checkRevision, ai, evidence,
       me.permissions.includes('approve') ? link('approve', 'Review for approval', 'Choose Approve to open the decision form. Check the evidence first. A clean preflight is not an approval.') : assignment,
       link('request', 'Or request another change', 'Return the current version to Marketing if further work is needed.'));
 }

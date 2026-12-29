@@ -14,7 +14,7 @@ export function RequestedChanges({ change }) {
     <small>{change.requestedBy || 'Compliance'} · Version {change.version} · {timestamp(change.at)}</small></Panel>;
 }
 
-export function FeedbackForm({ item, mode, finding }) {
+export function FeedbackForm({ item, mode, finding, followUp }) {
   if (mode === 'disposition' && finding) return <Panel title={'Address ' + finding.title}>
     <CommandForm action="finding_disposition" item={item} label="Save finding disposition" glyph="check">
       <input type="hidden" name="findingId" value={finding.id} />
@@ -22,10 +22,11 @@ export function FeedbackForm({ item, mode, finding }) {
       <Field label="Evidence or rationale" name="note" required rows={4} limit={900} autoFocus />
     </CommandForm></Panel>;
   if (mode !== 'feedback') return null;
-  const quote = finding?.excerpt || latest(item).findings[0]?.excerpt || '';
+  const quote = followUp ? followUp.quote : finding?.excerpt || latest(item).findings[0]?.excerpt || '';
   return <Panel title="Request changes"><CommandForm action="request_changes" item={item} label="Send to marketing" glyph="chat">
     {finding && <><p>Finding · {finding.title}</p><input type="hidden" name="findingId" value={finding.id} /></>}
-    <Field label="Copy excerpt (optional)" name="quote" value={quote} limit={320} />
-    <Field label="Requested change" name="note" required rows={4} autoFocus />
+    {followUp && <p>Revision follow-up · {followUp.title}</p>}
+    <Field label="Copy excerpt (optional)" name="quote" value={quote?.slice(0, 320)} limit={320} />
+    <Field label="Requested change" name="note" value={followUp?.note} required rows={4} autoFocus />
   </CommandForm></Panel>;
 }

@@ -107,7 +107,7 @@ def send(key, body, count=False):
     raise AppError(502, "OpenAI did not respond in time or was unavailable. Try again later.")
 
 
-def validated(response, copy, has_proof):
+def validated(response, copy, has_proof, *, comparing=False):
     """Do not let generated URLs, fabricated copy quotes or extra fields become trusted UI."""
     try:
         if response.get("status") != "completed":
@@ -116,6 +116,7 @@ def validated(response, copy, has_proof):
         if len(parts) != 1 or parts[0]["type"] != "output_text":
             raise ValueError
         data = json.loads(parts[0]["text"])
+        assessments = data.pop("assessments", []) if comparing else []
         if set(data) != set(SCHEMA["required"]) or not isinstance(data["findings"], list) or len(data["findings"]) > 3:
             raise ValueError
         def field(value, limit, required=True):
@@ -140,6 +141,8 @@ def validated(response, copy, has_proof):
             if ref:
                 entry.update(label=ref[0], url=ref[1])
             result["findings"].append(entry)
+        if comparing:
+            result["assessments"] = assessments if isinstance(assessments, list) and len(assessments) <= 12 else []
         return result
     except (KeyError, ValueError, TypeError, AttributeError, RecursionError, AppError):
         raise AppError(502, "The model did not return a complete review. Try a more focused question.") from None
@@ -177,11 +180,16 @@ def length_check(question, rewrite):
     return {"wordCount": words, "overLimit": limit is not None and words > limit}
 
 
-def review(store, budget_store, workspace, user, command, now, *, draft_proof=None):
+def review(store, budget_store, workspace, user, command, now, *, draft_proof=None, prior=None, saved_pair=None):
     question = read_text(command.get("question"), "a creative review question", 700)
     history = read_text(command.get("history"), "previous discussion", 2400, False)
     proof = draft_proof
-    if command.get("draft") is not None:
+    if saved_pair is not None:
+        item, current, proof = saved_pair
+        product, channel, status = item["product"], item["channel"], "revision"
+        version, copy, evidence = current["number"], current["copy"], current["evidence"]
+        flags = current["findings"]
+    elif command.get("draft") is not None:
         require_role(user["role"], "marketing")
         draft = command["draft"]
         if not isinstance(draft, dict):
@@ -209,6 +217,13 @@ def review(store, budget_store, workspace, user, command, now, *, draft_proof=No
     context = {"question": question, "priorDiscussion": history, "product": product, "channel": channel,
                "status": status, "version": version, "copy": copy, "evidence": evidence,
                "openChecks": [f["title"] for f in flags], "proofAttached": bool(proof)}
+    instructions, schema, limit = INSTRUCTIONS, SCHEMA, OUT_LIMIT
+    if prior is not None:
+        from clearpath.modules import revision_comparison
+        context["priorConcerns"] = revision_comparison.context(prior)
+        instructions += revision_comparison.PROMPT
+        schema = revision_comparison.schema()
+        limit += 125 * len(context["priorConcerns"])
     text = json.dumps(context, ensure_ascii=False)
     if SECRET.search(text):
         raise AppError(422, "Remove credentials or private access links before sending text to OpenAI.")
@@ -222,14 +237,14 @@ def review(store, budget_store, workspace, user, command, now, *, draft_proof=No
             content.append({"type": "input_file", "filename": "creative.pdf", "file_data": uri})
         else:
             content.append({"type": "input_image", "image_url": uri, "detail": "high"})
-    body = {"model": MODEL, "input": [{"role": "user", "content": content}], "instructions": INSTRUCTIONS}
+    body = {"model": MODEL, "input": [{"role": "user", "content": content}], "instructions": instructions}
     remaining = reserve(budget_store, workspace["id"], now)
     if proof and proof["type"] == "application/pdf":
         count = send(key, body, count=True).get("input_tokens")
         if type(count) is not int or count > 12000:
             raise AppError(413, "This PDF exceeds the AI review budget. Use a shorter proof or review text only.")
-    body.update(store=False, max_output_tokens=OUT_LIMIT, reasoning={"effort": "none"},
-                text={"format": {"type": "json_schema", "name": "creative_review", "strict": True, "schema": SCHEMA}})
-    data = validated(send(key, body), copy, bool(proof))
+    body.update(store=False, max_output_tokens=limit, reasoning={"effort": "none"},
+                text={"format": {"type": "json_schema", "name": "creative_review", "strict": True, "schema": schema}})
+    data = validated(send(key, body), copy, bool(proof), comparing=prior is not None)
     return {**check_rewrite(data, copy, product, channel, question), "model": MODEL,
             "version": version, "includedProof": bool(proof), "remaining": remaining}
