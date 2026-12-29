@@ -13,6 +13,10 @@ const CLOSED_END_RULE = 'https://www.ecfr.gov/current/title-12/chapter-X/part-10
 const OPEN_END_RULE = 'https://www.ecfr.gov/current/title-12/chapter-X/part-1026/subpart-B/section-1026.16';
 const MORTGAGE_RULE = 'https://www.ecfr.gov/current/title-12/chapter-X/part-1014/section-1014.3';
 const AFFILIATE_RULE = 'https://www.ftc.gov/business-guidance/resources/ftcs-endorsement-guides-what-people-are-asking';
+const POLICY_VERSION = 'CP-2026.12';
+const BUSINESS_ZONE = 'America/Los_Angeles';
+const calendar = new Intl.DateTimeFormat('en-CA', { timeZone: BUSINESS_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' });
+const severityOf = id => id === 'card' ? 'Review' : 'High';
 
 function readText(input, label, limit, required = true) {
   if (input == null && !required) return '';
@@ -63,7 +67,8 @@ function intakeDetails(draft) {
 
 export function scan(copy, product, channel) {
   const findings = [];
-  const add = (id, title, excerpt, guidance, label, source) => findings.push({ id, title, excerpt, guidance, label, source });
+  const add = (id, title, excerpt, guidance, label, source) =>
+    findings.push({ id, title, excerpt, guidance, label, source, severity: severityOf(id) });
   const payment = copy.match(/\$\s*\d[\d,.]*\s*(?:\/\s*(?:mo\b|month\b)|per month\b|a month\b|monthly\b)/i);
   if (payment && product !== 'Credit card') {
     add('payment', 'Advertised payment amount', payment[0], 'Check the applicable repayment terms and APR against the actual offer and how they are shown in the creative.', 'Regulation Z § 1026.24(d)', CLOSED_END_RULE);
@@ -87,7 +92,8 @@ function snapshot(details, data, number, at, note = '') {
   return {
     number, at, by: 'marketing', copy, note,
     evidence: readText(data.evidence, 'supporting offer evidence', 1800),
-    findings: scan(copy, details.product, details.channel)
+    findings: scan(copy, details.product, details.channel), dispositions: {}, policyVersion: POLICY_VERSION,
+    proof: data.proof ?? null
   };
 }
 
@@ -99,6 +105,35 @@ export function preflightDraft(role, draft) {
 function append(item, type, role, version, at) {
   item.activity.push({ type, role, version, at });
   item.updatedAt = at;
+}
+
+function reviewDue(item, version) {
+  const parts = Object.fromEntries(calendar.formatToParts(new Date(version.at)).map(part => [part.type, part.value]));
+  const date = new Date(parts.year + '-' + parts.month + '-' + parts.day + 'T12:00:00Z');
+  let days = version.findings.some(finding => finding.severity === 'High') ? 1 : 2;
+  while (days) {
+    date.setUTCDate(date.getUTCDate() + 1);
+    if (date.getUTCDay() !== 0 && date.getUTCDay() !== 6) days--;
+  }
+  return [item.launch, date.toISOString().slice(0, 10)].sort()[0];
+}
+
+function recordDisposition(item, version, command, at) {
+  const finding = version.findings.find(entry => entry.id === command.findingId);
+  if (!finding) throw new AppError(422, 'Choose a finding on the current version.');
+  version.dispositions ??= {};
+  if (command.outcome === 'reopen') {
+    if (!version.dispositions[finding.id]) throw new AppError(409, 'This finding is already open.');
+    delete version.dispositions[finding.id];
+    append(item, 'Finding reopened · ' + finding.title, 'compliance', version.number, at);
+    return;
+  }
+  if (!['verified', 'not_applicable'].includes(command.outcome)) throw new AppError(422, 'Choose a finding disposition.');
+  const note = readText(command.note, 'the evidence or rationale for this finding', 900);
+  const record = { findingId: finding.id, outcome: command.outcome, note, at, by: 'compliance' };
+  version.dispositions[finding.id] = record;
+  append(item, 'Finding addressed · ' + finding.title, 'compliance', version.number, at);
+  item.activity.at(-1).disposition = record;
 }
 
 function checkPlacement(item, command, at) {
@@ -150,12 +185,13 @@ export function apply(workspace, role, command, now = new Date()) {
       id: randomUUID(), reference: 'CP-' + (101 + workspace.submissions.length), ...details,
       status: 'submitted', revision: 1, versions: [version], changes: [], decision: null, activity: []
     };
+    item.reviewDue = reviewDue(item, version);
     append(item, 'Submitted for review', role, 1, at);
     workspace.submissions.unshift(item);
     return item.id;
   }
 
-  if (!['claim', 'request_changes', 'revise', 'approve', 'observe_placement'].includes(action)) throw new AppError(400, 'Unknown workflow action.');
+  if (!['claim', 'request_changes', 'revise', 'approve', 'observe_placement', 'finding_disposition'].includes(action)) throw new AppError(400, 'Unknown workflow action.');
   requireRole(role, action === 'revise' ? 'marketing' : 'compliance');
   const item = workspace.submissions.find(record => record.id === command.id);
   if (!item) throw new AppError(404, 'Submission unavailable.');
@@ -174,7 +210,11 @@ export function apply(workspace, role, command, now = new Date()) {
     const note = readText(command.note, 'the changes required', 1600);
     const quote = readText(command.quote, 'the cited excerpt', 320, false);
     if (quote && !current.copy.includes(quote)) throw new AppError(422, 'Choose an excerpt from this version of the creative.');
-    item.changes.push({ version: current.number, note, quote, at, by: role });
+    const findingId = command.findingId || '';
+    if (findingId && !current.findings.some(finding => finding.id === findingId)) {
+      throw new AppError(422, 'Choose a finding on the current version.');
+    }
+    item.changes.push({ version: current.number, note, quote, findingId, at, by: role });
     item.status = 'changes_requested';
     append(item, 'Changes requested', role, current.number, at);
   }
@@ -182,16 +222,25 @@ export function apply(workspace, role, command, now = new Date()) {
     requireStatus(item, ['changes_requested']);
     if (item.versions.length >= 8) throw new AppError(409, 'This demo submission has reached its version limit.');
     const note = readText(command.note, 'a summary of what changed', 900);
-    const revised = snapshot(item, command, current.number + 1, at, note);
-    if (revised.copy === current.copy && revised.evidence === current.evidence) {
-      throw new AppError(422, 'Update the creative or evidence before resubmitting.');
+    const data = { ...command, proof: command.proof ?? (command.keepProof === true ? current.proof : null) };
+    const revised = snapshot(item, data, current.number + 1, at, note);
+    if (revised.copy === current.copy && revised.evidence === current.evidence && revised.proof?.id === current.proof?.id) {
+      throw new AppError(422, 'Update the creative, proof, or evidence before resubmitting.');
     }
     item.versions.push(revised);
     item.status = 'resubmitted';
+    item.reviewDue = reviewDue(item, revised);
     append(item, 'Revision submitted', role, revised.number, at);
+  }
+  if (action === 'finding_disposition') {
+    requireStatus(item, ['in_review']);
+    recordDisposition(item, current, command, at);
   }
   if (action === 'approve') {
     requireStatus(item, ['in_review']);
+    if (current.findings.some(finding => !current.dispositions?.[finding.id])) {
+      throw new AppError(409, 'Address every finding on this version before approval. You can also request changes from marketing.');
+    }
     if (command.confirmed !== true) throw new AppError(422, 'Confirm that you reviewed this version, its evidence, and its placement.');
     item.decision = { version: current.number, at, by: role, rationale: readText(command.note, 'the approval rationale', 1600) };
     item.status = 'approved';

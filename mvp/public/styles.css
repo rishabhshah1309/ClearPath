@@ -253,3 +253,18 @@ button.back { width: fit-content; }
 .observation .facts { margin: 10px 0; }
 @media (max-width: 735px) { .how { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 420px) { .throughput { grid-template-columns: 1fr 1fr; } }
+
+.hero-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.guided-callout { margin: 0 0 16px; }
+.throughput { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.overdue { color: var(--rose); font-weight: 750; }
+.finding-title { display: block; margin-top: 7px; }
+.disposition-note { padding-top: 4px; font-weight: 600; }
+.activity .activity-note { display: block; margin-top: 2px; }
+.proof-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 9px; align-items: center; padding-top: 12px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.proof-row small { display: block; }
+#proof-viewer { max-width: min(850px, calc(100vw - 36px)); max-height: calc(100vh - 36px); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
+#proof-viewer::backdrop { background: #111b2bc9; }
+#proof-viewer img { display: block; margin: 10px auto 0; max-width: 100%; max-height: 75vh; object-fit: contain; }
+.proof-dialog-head { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; }
+@media (max-width: 735px) { .throughput { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

@@ -110,9 +110,17 @@ test('draft checks create no queue record and affiliate checks preserve the appr
   const observation = { url: draft.url, copy: submitted.versions[0].copy };
   assert.equal((await run(compliance, null, actionOn('observe_placement', submitted, observation))).status, 409);
   const claimed = (await run(compliance, null, actionOn('claim', submitted))).data.submissions[0];
-  const approved = (await run(compliance, null, actionOn('approve', claimed, {
-    note: 'Offer terms verified.', confirmed: true
-  }))).data.submissions[0];
+  const approvalNote = { note: 'Offer terms verified.', confirmed: true };
+  assert.equal((await run(compliance, null, actionOn('approve', claimed, approvalNote))).status, 409);
+  const finding = { findingId: 'payment', outcome: 'verified', note: 'Compared the claim with the documented offer terms.' };
+  assert.equal((await run(marketing, null, actionOn('finding_disposition', claimed, finding))).status, 403);
+  assert.equal((await run(compliance, null, actionOn('finding_disposition', claimed, { ...finding, note: '' }))).status, 422);
+  const reviewed = (await run(compliance, null, actionOn('finding_disposition', claimed, finding))).data.submissions[0];
+  assert.equal(reviewed.versions[0].dispositions.payment.note, finding.note);
+  const reopened = (await run(compliance, null, actionOn('finding_disposition', reviewed, { ...finding, outcome: 'reopen' }))).data.submissions[0];
+  assert.equal((await run(compliance, null, actionOn('approve', reopened, approvalNote))).status, 409);
+  const addressed = (await run(compliance, null, actionOn('finding_disposition', reopened, finding))).data.submissions[0];
+  const approved = (await run(compliance, null, actionOn('approve', addressed, approvalNote))).data.submissions[0];
   assert.equal((await run(marketing, null, actionOn('observe_placement', approved, observation))).status, 403);
   const mismatch = (await run(compliance, null, actionOn('observe_placement', approved, {
     ...observation, copy: 'Different affiliate text.', note: 'Observed a copy change.'
@@ -139,4 +147,53 @@ test('draft checks create no queue record and affiliate checks preserve the appr
   assert.equal(rechecked.placement.followups[0].resolutionId, rechecked.placement.observations[2].id);
   assert.ok(rechecked.placement.followups[0].closedAt);
   assert.deepEqual(rechecked.versions, approved.versions);
+});
+
+test('guided demo has realistic mixed queue states and review targets', async () => {
+  const now = new Date('2027-01-04T17:00:00Z');
+  const run = harness(makeHandler(memoryStore(), () => now));
+  const { compliance } = (await run(null, null, { action: 'create', sample: true })).data;
+  const data = (await run(compliance)).data;
+  const guided = data.submissions.find(item => item.id === data.demoId);
+  assert.equal(guided.product, 'Personal loan');
+  assert.equal(guided.status, 'submitted');
+  assert.equal(guided.reviewDue, '2027-01-04');
+  assert.deepEqual(new Set(data.submissions.map(item => item.status)), new Set(['submitted', 'in_review', 'approved']));
+});
+
+test('creative proofs are versioned, downloadable in their workspace, and absent from queue data', async () => {
+  const handler = makeHandler(memoryStore());
+  const run = harness(handler);
+  const { marketing, compliance } = (await run(null, null, { action: 'create' })).data;
+  const outsider = (await run(null, null, { action: 'create' })).data.compliance;
+  const proofData = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==';
+  const payload = { action: 'attach_proof', name: '../sample.png', data: proofData };
+  assert.equal((await run(compliance, null, payload)).status, 403);
+  assert.equal((await run(marketing, null, { ...payload, data: Buffer.from('<svg>').toString('base64') })).status, 422);
+  const attached = await run(marketing, null, payload);
+  assert.equal(attached.status, 201);
+  assert.equal(attached.data.data, undefined);
+  assert.equal(attached.data.type, 'image/png');
+  const getProof = (authorization, id) => handler(new Request(endpoint + '?proof=' + id, {
+    headers: { authorization: 'Bearer ' + authorization }
+  }));
+  assert.equal((await getProof(compliance, attached.data.id)).status, 404);
+  const intake = await run(marketing, null, { ...draft, proofId: attached.data.id });
+  const initial = intake.data.submissions[0];
+  assert.equal(initial.versions[0].proof.id, attached.data.id);
+  assert.equal(initial.versions[0].proof.data, undefined);
+  const proof = await getProof(compliance, attached.data.id);
+  assert.equal(proof.status, 200);
+  assert.equal((await proof.json()).data, proofData);
+  assert.equal((await getProof(outsider, attached.data.id)).status, 404);
+  const claimed = (await run(compliance, null, actionOn('claim', initial))).data.submissions[0];
+  const returned = (await run(compliance, null, actionOn('request_changes', claimed, {
+    note: 'Replace the copy and proof.', findingId: 'payment'
+  }))).data.submissions[0];
+  const revised = (await run(marketing, null, actionOn('revise', returned, {
+    copy: 'Explore personal loans. We may earn a commission.', evidence: draft.evidence, note: 'Updated the copy.'
+  }))).data.submissions[0];
+  assert.equal(revised.versions[0].proof.id, attached.data.id);
+  assert.equal(revised.versions[1].proof, null);
+  assert.equal((await getProof(compliance, attached.data.id)).status, 200);
 });

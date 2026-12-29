@@ -2,8 +2,10 @@ import { BlobNotFoundError, BlobPreconditionFailedError, get, head, put } from '
 import { AppError } from './domain.mjs';
 
 const pathname = id => 'workspaces/' + id + '.json';
+const proofPath = (id, fileId) => 'proofs/' + id + '/' + fileId + '.json';
 const options = { access: 'private', addRandomSuffix: false, contentType: 'application/json' };
 const readOptions = { access: 'private', useCache: false, headers: { 'accept-encoding': 'identity' } };
+const daysLeft = expiresAt => Math.max(1, Math.ceil((Date.parse(expiresAt) - Date.now()) / 86_400_000));
 
 async function metadata(path) {
   try { return await head(path); }
@@ -16,6 +18,13 @@ async function metadata(path) {
 export const blobStore = {
   async create(id, value) {
     await put(pathname(id), JSON.stringify(value), { ...options, ttlDays: 7 });
+  },
+  async createProof(id, proof, expiresAt) {
+    await put(proofPath(id, proof.id), JSON.stringify(proof), { ...options, ttlDays: daysLeft(expiresAt) });
+  },
+  async readProof(id, fileId) {
+    const blob = await get(proofPath(id, fileId), readOptions);
+    return blob?.statusCode === 200 ? new Response(blob.stream).json() : null;
   },
   async read(id, forUpdate = false) {
     const path = pathname(id);
@@ -38,7 +47,7 @@ export const blobStore = {
   },
   async replace(id, value, version) {
     if (!version) throw new Error('Missing workspace version');
-    const ttlDays = Math.max(1, Math.ceil((Date.parse(value.expiresAt) - Date.now()) / 86_400_000));
+    const ttlDays = daysLeft(value.expiresAt);
     try {
       await put(pathname(id), JSON.stringify(value), { ...options, allowOverwrite: true, ifMatch: version, ttlDays });
       return true;
