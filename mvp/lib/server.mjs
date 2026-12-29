@@ -71,7 +71,7 @@ export function makeHandler(store, clock = () => new Date()) {
       const { id, key } = workspaceId(auth);
       const commandHash = hash(JSON.stringify(command));
       for (let attempt = 0; attempt < 4; attempt++) {
-        const stored = await store.read(id);
+        const stored = await store.read(id, true);
         const role = authorizedRole(stored?.value, key, now);
         const workspace = stored.value;
         const replay = workspace.operations.find(operation => operation.id === command.requestId && operation.role === role);

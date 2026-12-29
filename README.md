@@ -4,6 +4,8 @@ ClearPath Financial is a fictional consumer lender. This clickable prototype sho
 
 [Open the live wireframe](https://rishabhshah1309.github.io/ClearPath/) · [Explore the module map](https://rishabhshah1309.github.io/ClearPath/#modules)
 
+[Open the shared-workspace MVP](https://clearpath-review-rose.vercel.app) · [MVP walkthrough and setup](mvp/README.md)
+
 ## Walkthrough
 
 Open the wireframe and select **Personal loan landing page** in the review queue. The affiliate draft advertises a monthly payment without enough context to verify the offer. Request changes, switch to the submitter, and apply the sample revision. The next review shows the two versions and the earlier request together. After approving the new version, compare the approved copy with a sample live placement.
