@@ -166,3 +166,31 @@ class Onboarding(unittest.TestCase):
         self.transition(self.compliance, "claim", item)
         self.assertIn("_batch", self.store.read(wid)[0]["submissions"][0])
         self.assertEqual(self.send(self.marketing)["submissions"][0]["status"], "in_review")
+
+    def test_thousand_record_blob_directory_and_unchanged_poll(self):
+        from clearpath.storage import BlobStore, encode_json
+        from copy import deepcopy
+        store = BlobStore(live=True)
+        self.app = create_app(MemoryStore(), lambda: self.now, live_store=store)
+        blobs = {}
+        def put(path, value, *args):
+            blobs[path] = deepcopy(value)
+        def get(path):
+            return deepcopy(blobs.get(path)), "etag"
+        with patch.object(store, "_put", side_effect=put), patch.object(store, "_get", side_effect=get), \
+                patch.object(store, "_meta", return_value="etag"):
+            keys = self.send(None, {"action": "create", "mode": "live", "name": "Archive"}, status=201)
+            for batch in range(4):
+                csv = "Title,Product,Channel,Launch,Copy,Terms,ID\n" + "".join(
+                    f"Ad {batch}-{n},Credit card,Web,01/20/2027,Reward offer,Brief,ID-{batch}-{n}\n" for n in range(250))
+                self.send(keys["marketing"], {"action": "import_reviews", "filename": "Reviews.csv",
+                         "data": base64.b64encode(csv.encode()).decode(), "rows": list(range(2, 252))})
+            directory = blobs["live/workspaces/" + keys["id"] + ".json"]
+            self.assertIn("directoryV1", directory)
+            self.assertLess(len(encode_json(directory)), 450000)
+            page = self.send(keys["compliance"], query="page=40")
+            self.assertEqual((page["count"], len(page["submissions"])), (1000, 25))
+            with patch("clearpath.storage.zlib.decompress", side_effect=AssertionError):
+                self.assertTrue(self.send(keys["marketing"], query="since=" + str(page["generation"]))["unchanged"])
+            self.transition(keys["compliance"], "claim", page["submissions"][0])
+            self.assertEqual(self.send(keys["marketing"], query="page=1&status=in_review")["count"], 1)

@@ -49,6 +49,7 @@ export default function App() {
   const [proof, setProof] = useState(null);
   const locked = useRef(false);
   const sequence = useRef(0);
+  const fetching = useRef(null);
   const [filters, setFilters] = useState({ page: 1 });
   const latestState = useRef({});
   latestState.current = { route, filters, workspace };
@@ -82,6 +83,8 @@ export default function App() {
     token.current = null;
     pending.current = null;
     clearLegacyAccess();
+    setProof(null);
+    dialog.current?.close();
     setWorkspace(null);
     setLoading(false);
     setError(message);
@@ -93,9 +96,11 @@ export default function App() {
   }
   async function refresh(announce = false, poll = false) {
     if (!token.current || locked.current) return;
+    if (poll && fetching.current) return;
     if (poll && latestState.current.route.id && latestState.current.route.id !== latestState.current.workspace?.selectedId) return;
     const activeToken = token.current;
     const seq = ++sequence.current;
+    fetching.current = seq;
     const state = latestState.current;
     const params = new URLSearchParams(state.filters);
     if (state.route.id) params.set('review', state.route.id);
@@ -110,6 +115,7 @@ export default function App() {
       const next = await request(activeToken, 'GET', undefined, '/api/workspace?' + params);
       if (sequence.current !== seq || next.unchanged) return;
       if (activeToken !== token.current || locked.current) return;
+      if (state.route.id && next.selectedId !== state.route.id) throw new Error('Could not open that submission.');
       if (entry.role && next.role !== entry.role) {
         endSession('This link grants ' + roleNames[next.role] + ' access. Use a ' + roleNames[entry.role] + ' access link for this page.');
         return;
@@ -120,7 +126,19 @@ export default function App() {
         clearLegacyAccess();
         history.replaceState(null, '', accessUrl(next.mode, next.role, { workspaceId: scope.workspaceId, recordId: entry.recordId }));
       }
-      if (poll && main.current?.querySelector('form') && state.workspace?.teamRevision === next.teamRevision) return;
+      if (poll && state.workspace?.teamRevision === next.teamRevision) {
+        if (main.current?.querySelector('form')) return;
+        // A status update can reorder the queue under the pointer. Keep the visible
+        // records in place until the next explicit navigation or refresh.
+        if (['queue', 'placements'].includes(state.route.screen)) {
+          const positions = new Map(state.workspace.submissions.map((r, i) => [r.id, i]));
+          if (next.submissions.some(r => !positions.has(r.id)) || positions.size !== next.submissions.length) {
+            if (main.current?.querySelector('.record-link:hover, .record-link:focus-visible, tbody:hover')) return;
+          } else {
+            next.submissions.sort((a, b) => positions.get(a.id) - positions.get(b.id));
+          }
+        }
+      }
       setWorkspace(next);
       if (announce) flash('Workspace refreshed.');
     } catch (failure) {
@@ -133,6 +151,7 @@ export default function App() {
       if (failure.status === 401) endSession(failure.message);
       else if (!poll) flash(failure.message);
     } finally {
+      if (fetching.current === seq) fetching.current = null;
       if (sequence.current === seq) setLoading(false);
     }
   }

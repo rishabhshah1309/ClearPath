@@ -1,4 +1,6 @@
+import base64
 import json
+import zlib
 import math
 import os
 import re
@@ -18,6 +20,23 @@ MISSING_CODES = {"not_found", "blob_not_found"}
 
 def encode_json(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
+
+
+def pack_directory(value):
+    """Keep auth and generation readable without inflating the queue on unchanged polls."""
+    if value.get("mode") != "live" or len(value.get("submissions", ())) < 25:
+        return value
+    packed = dict(value)
+    fields = {k: packed.pop(k) for k in ("submissions", "operations", "teamLog")}
+    packed["directoryV1"] = base64.b64encode(zlib.compress(encode_json(fields), 3)).decode()
+    return packed
+
+
+def unpack_directory(value):
+    if value and "directoryV1" in value:
+        payload = base64.b64decode(value.pop("directoryV1"))
+        value.update(json.loads(zlib.decompress(payload)))
+    return value
 
 
 def days_left(expires_at):
@@ -165,14 +184,14 @@ class BlobStore:
                 return None
             # Use the object ETag, which can differ from the download representation.
             if download_version == before or self._meta(path) == before:
-                return value, before
+                return unpack_directory(value), before
         raise AppError(409, "Other changes are being saved. Refresh and try again.")
 
     def replace(self, identifier, value, version):
         if not version:
             raise RuntimeError("Workspace conditional write requires an ETag")
         try:
-            self._put(f"{self._prefix}workspaces/{identifier}.json", value, days_left(value["expiresAt"]), version)
+            self._put(f"{self._prefix}workspaces/{identifier}.json", pack_directory(value), days_left(value["expiresAt"]), version)
         except BlobStorageError as error:
             if error.status == 412 or error.code == "precondition_failed":
                 return False

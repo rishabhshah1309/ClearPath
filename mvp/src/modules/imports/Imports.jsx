@@ -3,7 +3,7 @@ import { Badge, Button, Intro, Notice, Panel, useWorkspaceUi } from '../../ui.js
 import { download, readProof } from '../../shared.js';
 
 export default function Imports({ go, demo }) {
-  const { api, mutate, busy } = useWorkspaceUi();
+  const { api, mutate, busy, workspace: { total: workspaceTotal } } = useWorkspaceUi();
   const [upload, setUpload] = useState(null);
   const [preview, setPreview] = useState(null);
   const [selected, setSelected] = useState([]);
@@ -14,6 +14,7 @@ export default function Imports({ go, demo }) {
   const [error, setError] = useState('');
   const valid = preview?.rows.filter(r => !r.issue).map(r => r.row) || [];
   const duplicates = preview?.rows.filter(r => r.duplicate).length || 0;
+  const fixes = (preview?.rows.length || 0) - valid.length - duplicates;
   async function inspect(source, options) {
     setError('');
     setDirty(true);
@@ -48,7 +49,7 @@ export default function Imports({ go, demo }) {
   return <><Intro title="Import reviews" detail="Bring an existing tracker into the review queue.">
     <Button variant="secondary" glyph="download" onClick={() => template(false)}>Excel template</Button>
     {demo && <Button glyph="file" onClick={() => template(true)}>Try sample workbook</Button>}</Intro>
-    <div className="form-stack">
+    <div className="form-stack import-flow">
       <Panel title="1 · Select your tracker"><div className="fields">
         <label>Excel or CSV file<input disabled={busy} type="file" accept=".xlsx,.csv" onChange={async event => {
           const file = event.target.files[0];
@@ -83,10 +84,11 @@ export default function Imports({ go, demo }) {
           <small>{dirty ? 'Refresh the preview to apply changes.' : preview.issue || 'Required fields are marked with *.'}</small></div>
       </Panel>}
       {preview && !dirty && !preview.issue && <Panel title="3 · Review and import">
+        {demo && <small>Demo capacity · {16 - workspaceTotal} reviews remaining</small>}
         <Notice><strong>Prior decisions stay with the source record.</strong>
           <p>Each selected creative gets a new compliance review. A previous approval cannot authorize publication here.</p></Notice>
         <div className="selection-bar"><strong>{selected.length} of {preview.rows.length} selected</strong>
-          <small>{preview.rows.length - valid.length - duplicates} need fixes · {duplicates} duplicates skipped</small></div>
+          <small>{fixes} {fixes === 1 ? 'needs a fix' : 'need fixes'} · {duplicates} {duplicates === 1 ? 'duplicate' : 'duplicates'} skipped</small></div>
         <div className="table-wrap import-table"><table><thead><tr><th><input type="checkbox" aria-label="Select all valid rows"
           disabled={!valid.length || busy} checked={!!valid.length && selected.length === valid.length} onChange={e => setSelected(e.target.checked ? valid : [])} /></th>
           <th>Row</th><th>Creative</th><th>Prior status</th><th>Validation</th></tr></thead>
@@ -97,7 +99,7 @@ export default function Imports({ go, demo }) {
             <td>{row.status || '—'}</td><td>{row.issue ? <span className="overdue">{row.issue}</span> :
               <Badge color={row.findings ? 'amber' : 'teal'}>{row.findings ? row.findings + ' flagged' : 'Ready'}</Badge>}</td>
           </tr>)}</tbody></table></div>
-        <div className="sheet-controls form-actions"><Button disabled={busy || !selected.length} glyph="arrow" onClick={commit}>
+        <div className="sheet-controls form-actions"><Button disabled={busy || !selected.length || (demo && selected.length > 16 - workspaceTotal)} glyph="arrow" onClick={commit}>
           Import {selected.length} {selected.length === 1 ? 'review' : 'reviews'}</Button><Button variant="bare" onClick={() => go('queue')}>Cancel</Button></div>
       </Panel>}
       {busy && <p role="status">Processing workbook…</p>}{error && <p role="alert" className="form-error">{error}</p>}

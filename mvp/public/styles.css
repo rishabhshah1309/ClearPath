@@ -386,3 +386,8 @@ td:first-child { min-width: 205px; }
   .queue-tools, .queue-tools .filter { width: 100%; justify-content: space-between; }
   .queue-tools select, .queue-tools input { width: 68%; max-width: none; }
 }
+
+.import-flow { max-width: none; }
+.import-flow .notice-box { margin-top: 8px; }
+.import-flow .sheet-controls select { max-width: min(240px, 55vw); }
+.import-flow .panel-body, .import-flow .fields { min-width: 0; }

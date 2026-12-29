@@ -49,7 +49,7 @@ export default function Team({ workspace, workspaceId }) {
   async function save(action, data) {
     setError('');
     try {
-      const result = await mutate(action, null, { ...data, teamRevision: workspace.teamRevision });
+      const result = await mutate(action, null, { ...data, teamRevision: edit?.teamRevision ?? confirm?.teamRevision ?? workspace.teamRevision });
       reset();
       if (result?.token) {
         const url = accessUrl(workspace.mode, result.user.role, { workspaceId, token: result.token });
@@ -83,9 +83,9 @@ export default function Team({ workspace, workspaceId }) {
             {m.active && m.role === 'compliance' && <small>{m.load} open · {m.available ? 'Auto-assignment on' : 'Manual assignment only'}</small>}
           </div>
           {(m.id !== 'compliance' || m.id === workspace.me.id) && <div className="form-actions">
-            {m.active && <Button variant="secondary" onClick={() => { reset(); setEdit(m); window.scrollTo(0, 0); }}>Edit</Button>}
-            <Button variant="bare" onClick={() => { reset(); setConfirm({ member: m }); window.scrollTo(0, 0); }}>{m.active ? 'Replace link' : 'Restore access'}</Button>
-            {m.active && m.id !== workspace.me.id && <Button variant="bare" onClick={() => { reset(); setConfirm({ member: m, revoke: true }); window.scrollTo(0, 0); }}>Revoke</Button>}
+            {m.active && <Button variant="secondary" onClick={() => { reset(); setEdit({ ...m, teamRevision: workspace.teamRevision }); window.scrollTo(0, 0); }}>Edit</Button>}
+            <Button variant="bare" onClick={() => { reset(); setConfirm({ teamRevision: workspace.teamRevision, member: m }); window.scrollTo(0, 0); }}>{m.active ? 'Replace link' : 'Restore access'}</Button>
+            {m.active && m.id !== workspace.me.id && <Button variant="bare" onClick={() => { reset(); setConfirm({ teamRevision: workspace.teamRevision, member: m, revoke: true }); window.scrollTo(0, 0); }}>Revoke</Button>}
           </div>}
         </article>)}</Panel>
         {!edit && <Panel title="Recent access changes">{!workspace.teamLog.length && <p>Changes to team access will appear here.</p>}

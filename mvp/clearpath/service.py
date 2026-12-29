@@ -14,7 +14,7 @@ from clearpath import index
 from clearpath.modules import imports, team
 from clearpath.common import AppError, read_text, require_role, timestamp, utc_now
 from clearpath.modules.intake import draft_preflight
-from clearpath.storage import encode_json
+from clearpath.storage import encode_json, unpack_directory
 from clearpath.workflow import apply, build_sample
 
 SESSION = re.compile(r"Bearer (live\.)?([a-f0-9]{32})\.([A-Za-z0-9_-]{43})")
@@ -121,14 +121,16 @@ class WorkspaceService:
         method = environ.get("REQUEST_METHOD")
         now = self.clock()
         if method == "GET":
-            store, workspace, user = self.read_session(environ, now)
+            store, workspace, user = self.read_session(environ, now, lazy=True)
             query = {k: v[0] for k, v in parse_qs(environ.get("QUERY_STRING", "")).items()}
             proof_id = query.get("proof")
             if not proof_id:
                 if query.get("since") == str(workspace["generation"]):
                     return {"unchanged": True}, 200
+                unpack_directory(workspace)
                 record = index.load(store, workspace, user, query["review"]) if query.get("review") else None
                 return index.view(workspace, user, now, record, query), 200
+            unpack_directory(workspace)
             if not UUID.fullmatch(proof_id) or not any(
                 item["product"] in user["products"] and
                 (proof_id in item["proofIds"] if "_batch" in item else linked_proof(item, proof_id))
@@ -165,12 +167,13 @@ class WorkspaceService:
             return proof_metadata(proof), 201
         return self.update(environ, command, now), 200
 
-    def read_session(self, environ, now):
+    def read_session(self, environ, now, lazy=False):
         mode, identifier, key = session_parts(environ)
         store = self.stores[mode]
         stored = store.read(identifier)
         workspace = stored[0] if stored else None
-        return store, workspace, user_for(workspace, mode, key, now)
+        user = user_for(workspace, mode, key, now)
+        return store, workspace if lazy else unpack_directory(workspace), user
 
     def create(self, command, now):
         mode = command.get("mode", "demo")
