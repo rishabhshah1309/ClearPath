@@ -5,7 +5,7 @@ export const mark = key => '[data-guide="' + key + '"]';
 const step = (target, title, body, advance = false) => ({ target, title, body, advance });
 const task = (name, ...list) => ({ name, steps: list.filter(Boolean) });
 const link = (id, title, body, advance) => step(mark(id), title, body, advance);
-const submit = (title, body) => step('form[data-command] button[type=submit]', title, body);
+const submit = (title, body) => step('form[data-command] button[type=submit]:last-child', title, body);
 const note = (title, body) => step('textarea[name=note]', title, body);
 const back = step('button.back', 'Return to the submission', 'Choose Submission to continue with this version.');
 const assignment = step('.assignment', 'Check the reviewer', 'The owner must cover this product and be independent of its authors. A lead with reassignment permission can change the owner here.');
@@ -120,7 +120,7 @@ export function plan(ctx) {
     !ui.scanned && demo && me.products.includes('Personal loan') && link('sample', 'Use sample creative', 'Load a fictional affiliate ad, offer brief and proof image. The monthly payment is intentionally unsupported.', true),
     !ui.scanned && step('[name=title]', 'Check the campaign details', 'Confirm product, channel and launch date. Affiliate ads need a partner name and placement URL.'),
     !ui.scanned && step('[name=copy]', 'Review the copy and evidence', 'Use the exact consumer-facing text. Attach a proof if available and cite the underlying offer terms.'),
-    !ui.scanned && step('[data-preview]', 'Run preflight', 'Check the draft before you submit. The results appear here without creating a review.'),
+    !ui.scanned && step('[data-preview]', 'Run preflight', 'Check the text and attachment against the evidence. Rule checks and AI suggestions appear separately.'),
     ui.scanned && step('#draft-findings', 'Inspect the results', demo ? 'Check the flagged wording against its evidence. In the practice case, leave the payment claim for Compliance to review.' : 'Review any flagged wording and its evidence. You can edit and run the checks again.'),
     step('.form-end button[type=submit]:last-child', 'Submit for review', 'Once ready, choose Submit for review to save this version and route it to Compliance.'));
   if (screen === 'placements') return task('Affiliate placements', step(ui.row ? '.placement-row .record-link' : '.panel',
@@ -128,10 +128,10 @@ export function plan(ctx) {
   if (!item) return task('Loading review', step('#main', 'Opening the record', 'The guide will update when the review is available.'));
   if (screen === 'placement') return placementGuide(ctx);
   if (screen === 'revise') return task('Respond to feedback',
-    guided && link('sample', 'Use the sample revision', 'Load the corrected text and updated proof. Check how the payment claim was removed.', true),
+    demo && latest(item).proof?.name === 'ratebridge-display.pdf' ? link('pdf-revision', 'Replace the proof', 'Choose Use corrected proof and verify the replacement artwork before resubmitting.', true) : guided && link('sample', 'Use the sample revision', 'Load the corrected text and updated proof. Check how the payment claim was removed.', true),
     step('[name=copy]', 'Check the revised copy', 'Address the requested change and confirm current evidence. Retain a previous proof only when it is still accurate.'),
     note('Summarize the changes', 'Explain exactly what changed so the reviewer can check it quickly.'),
-    submit('Resubmit the new version', 'This creates a new snapshot and preserves the previous version.'));
+    submit('Resubmit the new version', 'Preflight checks the updated copy and selected proof again. The earlier version is preserved.'));
   if (screen === 'compare') return task('Compare versions', step('.compare-grid', 'Compare both versions', 'Inspect removed and added text, evidence and proof changes. Use the selectors above to compare other versions.'), back);
   const version = latest(item);
   const open = openFindings(version);
@@ -159,10 +159,12 @@ export function plan(ctx) {
     note('Record the rationale', 'Explain how the latest creative, evidence and placement support your decision.'),
     step('[name=confirmed]', 'Confirm your review', 'Check the box only after personally verifying this version and its evidence.'),
     submit('Record approval', 'Choose Approve version ' + version.number + ' only if ready. ClearPath keeps an audit record of this decision.'));
+  const ai = version.aiPreflight?.findings?.length ? link('ai-change', 'Review an AI suggestion',
+    'Check the excerpt against the actual file or copy. Choose Request revision to edit a suggested fix, then send it to Marketing.') : null;
   return open.length ? task('Resolve the findings', findings,
     link('finding-change', 'Request a change', guided ? 'Select Request change on the payment finding to carry the cited excerpt into the feedback form.' : 'Select Request change on the relevant finding to ask Marketing for a correction.'),
-    link('disposition', 'Or document evidence', 'If a flag is resolved with evidence or does not apply, choose Address finding and document why.'))
-    : task('Decide on version ' + version.number, evidence,
+    ai, link('disposition', 'Or document evidence', 'If a flag is resolved with evidence or does not apply, choose Address finding and document why.'))
+    : task('Decide on version ' + version.number, ai, evidence,
       me.permissions.includes('approve') ? link('approve', 'Review for approval', 'Choose Approve to open the decision form. Check the evidence first. A clean preflight is not an approval.') : assignment,
       link('request', 'Or request another change', 'Return the current version to Marketing if further work is needed.'));
 }

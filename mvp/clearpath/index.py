@@ -24,6 +24,9 @@ def summary(item):
     result["versions"] = [{"number": current["number"], "findings": [
         {"id": f["id"], "severity": f["severity"]} for f in current["findings"]
         if f["id"] not in current.get("dispositions", {})]}]
+    if current.get("aiPreflight"):
+        result["versions"][0]["aiPreflight"] = {"state": current["aiPreflight"]["state"],
+                                                "count": len(current["aiPreflight"]["findings"])}
     result["files"] = [v["proof"]["name"] for v in versions if v.get("proof")]
     result["proofIds"] = [v["proof"]["id"] for v in versions if v.get("proof")]
     result["waits"] = [elapsed(versions[c["version"]]["at"], c["at"]) for c in item["changes"]

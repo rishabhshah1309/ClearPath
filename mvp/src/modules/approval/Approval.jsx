@@ -79,8 +79,8 @@ export default function Submission({ item, role, go, handoff }) {
     </div><div className="column">
       {reviewing && form?.mode === 'approve' && !open.length && <ApproveForm item={item} version={version} />}
       {reviewing && form && <FeedbackForm key={form.mode + (form.finding?.id || '')} item={item} {...form} />}
-      {reviewing && open.length > 0 && <Notice><strong>Approval paused</strong><p>Address the findings with evidence or request a revision from marketing.</p></Notice>}
-      <Preflight version={version} {...(reviewing ? {
+      {reviewing && open.length > 0 && <Notice><strong>Approval paused</strong><p>Resolve the open rule checks or request a revision from Marketing.</p></Notice>}
+      <Preflight version={version} item={item} {...(reviewing ? {
         onResolve: finding => openForm('disposition', finding), onRequest: finding => openForm('feedback', finding),
         onReopen: finding => run('finding_disposition', { findingId: finding.id, outcome: 'reopen' }),
       } : {})} /><Activity item={item} />

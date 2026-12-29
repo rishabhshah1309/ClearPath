@@ -124,8 +124,9 @@ export function explain(topic, context, current) {
     case 'finding': {
       const reason = flags.map(f => f.title + '. ' + f.guidance).join(' ');
       return ask(reason ? reason + ' Use the linked source to check the evidence, or request changes.' :
-        version ? 'There are no open findings for version ' + version.number + '. Manual evidence and placement review still apply.' :
-        'Preflight screens the entered text for selected payment, card, mortgage and affiliate claims. It does not inspect uploaded pictures. Review each flag and its source against the offer.',
+        version?.aiPreflight?.findings?.length ? 'Review the AI suggestions below the rule checks. The assigned reviewer can start review, choose Request revision and edit the instructions for Marketing.' :
+        version ? 'There are no open rule checks for version ' + version.number + '. Manual evidence and placement review still apply.' :
+        'Preflight runs rule checks and compares copy, evidence and any attached file with AI unless you choose rule checks only. Verify each suggestion before acting.',
         screen === 'intake' ? ui.scanned ? '#draft-findings' : '[data-preview]' : '.finding-count');
     }
     case 'approve': {

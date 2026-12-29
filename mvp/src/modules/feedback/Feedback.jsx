@@ -1,10 +1,17 @@
+import { Citation } from './AIRevision.jsx';
 import { CommandForm, Field, Panel } from '../../ui.jsx';
 import { latest, timestamp } from '../../shared.js';
 
 export function RequestedChanges({ change }) {
   if (!change) return null;
   return <Panel title="Requested changes"><p>{change.note}</p>{change.quote && <blockquote>{change.quote}</blockquote>}
-    <small>Compliance · Version {change.version} · {timestamp(change.at)}</small></Panel>;
+    {change.aiFindings && <div className="ai-feedback"><small>Selected by Compliance · AI {change.aiOrigin === 'assistant' ? 'review' : 'preflight'}</small>
+      {change.aiFindings.map(issue => <div key={issue.id}>
+        <Citation issue={issue} proofName={change.proofName} />
+        <p>{issue.why}</p>
+        {issue.url && <a className="source" href={issue.url} target="_blank" rel="noopener noreferrer">{issue.label} ↗</a>}
+      </div>)}</div>}
+    <small>{change.requestedBy || 'Compliance'} · Version {change.version} · {timestamp(change.at)}</small></Panel>;
 }
 
 export function FeedbackForm({ item, mode, finding }) {

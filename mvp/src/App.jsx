@@ -213,24 +213,31 @@ export default function App() {
   function api(input) {
     return run(() => request(token.current, 'POST', input));
   }
-  function preflight(input) {
-    return run(() => request(token.current, 'POST', { ...input, action: 'preflight' }));
+  async function attachProof(command, form) {
+    const file = form?.elements.proofFile?.files[0];
+    if (file) {
+      const previous = uploads.current.get(form);
+      if (previous?.file === file) command.proofId = previous.id;
+      else {
+        const data = await readProof(file);
+        const saved = await request(token.current, 'POST', { action: 'attach_proof', name: file.name, data });
+        uploads.current.set(form, { file, id: saved.id });
+        command.proofId = saved.id;
+      }
+    }
+  }
+  function preflight(input, form) {
+    return run(async () => {
+      const command = { ...input, action: 'preflight' };
+      await attachProof(command, form);
+      return request(token.current, 'POST', command);
+    });
   }
   function mutate(action, item, input, form) {
     return run(async () => {
       const command = { ...input, action };
       if (item) Object.assign(command, { id: item.id, revision: item.revision, version: latest(item).number });
-      const file = form?.elements.proofFile?.files[0];
-      if (file) {
-        const previous = uploads.current.get(form);
-        if (previous?.file === file) command.proofId = previous.id;
-        else {
-          const data = await readProof(file);
-          const saved = await request(token.current, 'POST', { action: 'attach_proof', name: file.name, data });
-          uploads.current.set(form, { file, id: saved.id });
-          command.proofId = saved.id;
-        }
-      }
+      await attachProof(command, form);
       const key = JSON.stringify(command);
       if (pending.current?.key !== key) pending.current = { key, id: crypto.randomUUID() };
       try {

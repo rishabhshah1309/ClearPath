@@ -512,3 +512,25 @@ td:first-child { min-width: 205px; }
   .ai-review .chat-bottom { padding:6px 12px; }
   .ai-review .ai-proof { margin-bottom:5px; }
 }
+
+/* Preflight and reviewer-selected feedback */
+.draft-scope, .ai-incomplete { padding:13px 15px; background:var(--rail); border-radius:10px; margin:14px 0; }
+.draft-scope .check-field { margin:0 0 5px; }
+.draft-scope small, .ai-report small, .ai-incomplete, .ai-citation small, .ai-feedback small { display:block; font-size:.82rem; line-height:1.45; color:var(--muted); }
+.ai-checking, .ai-summary { display:flex; align-items:center; gap:8px; color:var(--blue); flex-wrap:wrap; }
+.ai-report { margin-top:18px; border-top:1px solid var(--line); padding-top:16px; overflow-wrap:anywhere; }
+.ai-summary { margin-bottom:6px; }
+.ai-report p, .ai-feedback p, .ai-revision p { margin:8px 0; font-size:.9rem; }
+.ai-report .ai-issue { padding:15px; background:#fafbf9; }
+.ai-issue .button, .ai-review .ai-issue .button { margin-top:10px; display:flex; border:1px solid var(--button-line); font-size:.83rem; font-weight:650; color:var(--blue); }
+.ai-citation { margin:5px 0; overflow-wrap:anywhere; }
+.ai-citation strong { display:block; margin-top:3px; }
+.ai-citation blockquote { padding:6px 10px; border-left:3px solid #c68c40; background:#fff6e6; margin:8px 0; }
+.ai-feedback, .ai-revision { border:1px solid var(--checked-line); background:var(--blue-tint); padding:14px; margin:14px 0; border-radius:10px; overflow-wrap:anywhere; }
+.ai-feedback > div { margin:10px 0; }
+.ai-revision .form-end { flex-wrap:wrap; }
+.ai-revision .form-end > p:empty { display:none; }
+.guide-panel .ai-revision button { font-size:.83rem; padding:8px; font-weight:600; }
+.guide-panel .ai-revision button[type=submit] { color:white; background:var(--blue); }
+.guide-panel .ai-revision .fields { grid-template-columns:1fr; }
+.ai-revision textarea { width:100%; min-width:0; }

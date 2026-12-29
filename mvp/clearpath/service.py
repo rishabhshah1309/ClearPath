@@ -11,9 +11,8 @@ from urllib.parse import parse_qs
 from uuid import uuid4
 
 from clearpath import index
-from clearpath.modules import ai_review, imports, team
+from clearpath.modules import ai_preflight, ai_review, imports, team
 from clearpath.common import AppError, read_text, require_role, timestamp, utc_now
-from clearpath.modules.intake import draft_preflight
 from clearpath.storage import encode_json, unpack_directory
 from clearpath.workflow import apply, build_sample
 
@@ -152,7 +151,9 @@ class WorkspaceService:
             return self.create(command, now), 201
         if action == "ai_review":
             store, workspace, user = self.read_session(environ, now)
-            return ai_review.review(store, self.stores["demo"], workspace, user, command, now), 200
+            result = ai_review.review(store, self.stores["demo"], workspace, user, command, now)
+            ai_preflight.stage_answer(store, workspace, user, command, now, result)
+            return result, 200
         if action in ("preflight", "attach_proof", "preview_import", "template"):
             store, workspace, user = self.read_session(environ, now)
             role = user["role"]
@@ -161,10 +162,8 @@ class WorkspaceService:
             if action == "template":
                 team.require(user, "import")
                 return imports.template(now, workspace["mode"] == "demo" and command.get("sample") is True), 200
-            if action == "preflight" and command.get("product") not in user["products"]:
-                raise AppError(403, "This product is outside your access.")
             if action == "preflight":
-                return {"findings": draft_preflight(role, command)}, 200
+                return ai_preflight.prepare(store, self.stores["demo"], workspace, user, command, now), 200
             require_role(role, "marketing")
             proof = validate_proof(command)
             proof["uploadedBy"] = user["id"]
@@ -249,6 +248,10 @@ class WorkspaceService:
                     index.load(store, workspace, user, command.get("id"))
                 identifier_selected = apply(workspace, role, {**command, "proof": proof}, now, user)
                 selected = index.load(store, workspace, user, identifier_selected)
+                if action in ("submit", "revise"):
+                    ai_preflight.attach(store, workspace, user, command, selected, now)
+                if action == "request_changes" and ("aiFindingIds" in command or "aiTicket" in command):
+                    ai_preflight.cite(store, workspace, user, command, selected, now)
                 if action == "submit":
                     selected["fingerprint"] = imports.fingerprint(command)
             if uploaded and not retained:

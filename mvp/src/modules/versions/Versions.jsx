@@ -1,28 +1,41 @@
 import { useRef, useState } from 'react';
-import { Back, Button, ReviewButton, CommandForm, Field, Intro, Panel, Proof, ProofField, Term } from '../../ui.jsx';
+import { Back, Button, ReviewButton, useWorkspaceUi, Field, Intro, Panel, Proof, ProofField, Term } from '../../ui.jsx';
 import { fill, latest, sampleProof, sampleRevision } from '../../shared.js';
 import { RequestedChanges } from '../feedback/Feedback.jsx';
+import { useDraftPreflight } from '../preflight/DraftPreflight.jsx';
 import { Preflight } from '../preflight/Preflight.jsx';
 
 export function Revise({ item, go, guided }) {
   const version = latest(item);
+  const { submit, reset, controls } = useDraftPreflight(item);
+  const { workspace } = useWorkspaceUi();
+  const pdfExample = workspace.mode === 'demo' && version.proof?.name === 'ratebridge-display.pdf';
   const formSlot = useRef(null);
   async function sample() {
     const form = formSlot.current.querySelector('form');
+    if (pdfExample) {
+      if (form.elements.proofFile.files.length) return;
+      fill(form, { note: 'Removed the approval guarantee and timing promise from the replacement artwork.' }, 'note');
+      reset();
+      await sampleProof(form, form.elements.copy.value, 'ratebridge-corrected.png');
+      return;
+    }
     fill(form, { copy: sampleRevision, note: 'Removed the monthly payment claim and kept the affiliate disclosure with the offer.' }, 'copy');
     await sampleProof(form, sampleRevision, 'ratebridge-revision-proof.png');
   }
   return <><Back onClick={() => go('detail', item.id)}>Submission</Back>
     <Intro title="Revise submission" detail={item.title}>
       <ReviewButton />
-      {guided && <Button data-guide="sample" glyph="copy" variant="secondary" onClick={sample}>Use sample revision</Button>}</Intro>
+      {pdfExample && <Button data-guide="pdf-revision" glyph="file" variant="secondary" onClick={sample}>Use corrected proof</Button>}
+      {guided && !pdfExample && <Button data-guide="sample" glyph="copy" variant="secondary" onClick={sample}>Use sample revision</Button>}</Intro>
     <div className="detail-grid"><Panel title={'Version ' + (version.number + 1)}><div ref={formSlot}>
-      <CommandForm item={item} action="revise" label={'Resubmit version ' + (version.number + 1)}>
+      <form className="fields stack" data-command="revise" onSubmit={submit} onInput={reset}>
         <Field label="Revised creative copy" name="copy" value={version.copy} required rows={7} limit={5000} />
         <Field label="Supporting evidence" name="evidence" value={version.evidence} required rows={3} limit={1800} />
         {version.proof && <small>Previous proof · {version.proof.name}</small>}<ProofField previous={version.proof} />
         <Field label="Summary of changes" name="note" required rows={3} limit={900} />
-      </CommandForm></div></Panel><RequestedChanges change={item.changes.at(-1)} /></div></>;
+        {controls}
+      </form></div></Panel><RequestedChanges change={item.changes.at(-1)} /></div></>;
 }
 function Diff({ copy, other, style }) {
   const remaining = new Map();

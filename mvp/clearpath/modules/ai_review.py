@@ -177,10 +177,10 @@ def length_check(question, rewrite):
     return {"wordCount": words, "overLimit": limit is not None and words > limit}
 
 
-def review(store, budget_store, workspace, user, command, now):
+def review(store, budget_store, workspace, user, command, now, *, draft_proof=None):
     question = read_text(command.get("question"), "a creative review question", 700)
     history = read_text(command.get("history"), "previous discussion", 2400, False)
-    proof = None
+    proof = draft_proof
     if command.get("draft") is not None:
         require_role(user["role"], "marketing")
         draft = command["draft"]

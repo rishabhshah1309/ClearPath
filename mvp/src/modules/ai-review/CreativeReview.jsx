@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { AIList } from '../feedback/AIRevision.jsx';
 import { Icon, useWorkspaceUi } from '../../ui.jsx';
 import { latest } from '../../shared.js';
 
@@ -11,7 +12,7 @@ function draftFields(item) {
   };
 }
 
-function Reply({ turn }) {
+function Reply({ turn, item }) {
   const [copied, setCopied] = useState('');
   async function copy() {
     try { await navigator.clipboard.writeText(turn.rewrite); setCopied('Copied'); }
@@ -21,13 +22,7 @@ function Reply({ turn }) {
     <p className="chat-question">{turn.question}</p>
     <small>{turn.model} · {turn.version ? 'Version ' + turn.version : 'Draft'} · {turn.includedProof ? 'With proof' : 'Text only'}</small>
     <p>{turn.answer}</p>
-    {turn.findings.map((issue, i) => <section className="ai-issue" key={i}>
-      <strong>{issue.title}</strong>
-      <small>{{copy:'Creative copy', proof:'Proof · verify visually', missing:'Missing information'}[issue.source]}</small>
-      {issue.quote && <blockquote>{issue.quote}</blockquote>}
-      <p>{issue.why}</p><b>Suggested fix</b><p>{issue.fix}</p>
-      {issue.url && <a className="source" href={issue.url} target="_blank" rel="noopener noreferrer">{issue.label} ↗</a>}
-    </section>)}
+    <AIList item={item} report={turn} actionable={Boolean(turn.aiTicket)} ticket={turn.aiTicket} />
     {turn.rewrite && <section className="ai-rewrite">
       <strong>Suggested copy</strong>
       <small>{turn.wordCount} words{turn.overLimit ? ' · Exceeds requested length' : ''}</small>
@@ -103,9 +98,9 @@ export default function CreativeReview({ item, screen, visible }) {
       {!last && !pending && <div className="ai-intro">
         <strong>What goes to OpenAI</strong>
         <p>Your question, recent context, copy, evidence, product, channel, status and open checks. Only share authorized material. Remove personal data and credentials.</p>
-        <small>{draft ? 'Drafts are text only. Save a version to review an attached file.' : 'Files are excluded unless you select the proof below.'}</small>
+        <small>{draft ? 'This chat uses draft text only. Run preflight to check the attached file too.' : 'Files are excluded unless you select the proof below.'}</small>
       </div>}
-      {turns.map((turn,i) => <Reply key={i + ':' + turn.question + turn.remaining} turn={turn} />)}
+      {turns.map((turn,i) => <Reply key={i + ':' + turn.question + turn.remaining} turn={turn} item={item} />)}
       {pending && <div className="ai-pending"><p className="chat-question">{pending}</p><strong>Reviewing with OpenAI…</strong></div>}
       {error && <p className="ai-error" role="alert">{error}</p>}
     </div>

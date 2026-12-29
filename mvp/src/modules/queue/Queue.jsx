@@ -54,12 +54,16 @@ export default function Queue({ workspace, go, filters, setFilters }) {
         const unresolved = item.status === 'approved' ? [] : openFindings(version);
         const target = reviewTarget(item);
         const risk = highRisk(unresolved);
+        const ai = version.aiPreflight;
+        const aiCount = ai?.count ?? ai?.findings?.length;
         return <tr key={item.id}><td><button type="button" className="record-link" onClick={() => go('detail', item.id)}>{item.title}<Icon name="arrow" /></button>
           <small>{item.reference} · {item.product} · {item.partner || item.channel} · v{version.number}</small>
           {item.legacyId && <small>Imported · {item.legacyId}</small>}</td>
           <td><Status item={item} />{activeHold(followup) && <small className="overdue">Placement on hold</small>}</td>
           <td>{followup ? caseStages[caseStage(followup)][1] : statusInfo[item.status][2]}<small>{members.find(m => m.id === item.reviewer)?.name || 'Unassigned'}</small></td>
-          <td>{unresolved.length ? <Badge color={risk ? 'amber' : 'blue'}>{unresolved.length} open{risk && ' · high priority'}</Badge> : '—'}</td>
+          <td>{unresolved.length ? <Badge color={risk ? 'amber' : 'blue'}>{unresolved.length} open{risk && ' · high priority'}</Badge> : aiCount ? null : '—'}
+            {item.status !== 'approved' && (aiCount > 0 ? <small>{aiCount} AI suggestion{aiCount > 1 ? 's' : ''}</small>
+              : ai?.state === 'unavailable' ? <small>AI incomplete</small> : null)}</td>
           <td>{isReviewWork(item) ? <span className={target < today ? 'overdue' : ''}>{day(target)}{target < today ? ' · Overdue' : target === today ? ' · Today' : ''}</span> : '—'}</td>
           <td>{day(item.launch)}</td></tr>;
       })}</tbody></table></div> : <div className="empty"><span className="callout-icon"><Icon name="queue" /></span>

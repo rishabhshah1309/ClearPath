@@ -1,8 +1,9 @@
-import { Badge, Button, Notice, Panel } from '../../ui.jsx';
-import { highRisk, openFindings } from '../../shared.js';
+import { AIList } from '../feedback/AIRevision.jsx';
+import { Badge, Button, Icon, Notice, Panel } from '../../ui.jsx';
+import { highRisk, openFindings, timestamp } from '../../shared.js';
 
 export function Findings({ findings, dispositions = {}, onResolve, onRequest, onReopen }) {
-  if (!findings.length) return <Notice tone="clear"><strong>No issues flagged by sample checks</strong><p>Review the creative, evidence, and intended placement before approval.</p></Notice>;
+  if (!findings.length) return <Notice tone="clear"><strong>No rule matches</strong><p>Check the evidence, attachments and placement before approval.</p></Notice>;
   return findings.map(finding => {
     const disposition = dispositions[finding.id];
     const label = disposition ? (disposition.outcome === 'verified' ? 'Verified with evidence' : 'Not applicable')
@@ -20,7 +21,23 @@ export function Findings({ findings, dispositions = {}, onResolve, onRequest, on
     </Notice>;
   });
 }
-export function Preflight({ version, ...actions }) {
-  return <Panel title="Preflight findings"><p className="finding-count">{openFindings(version).length} open · {version.policyVersion || 'Earlier demo policy'}</p>
-    <Findings findings={version.findings} dispositions={version.dispositions} {...actions} /></Panel>;
+export function AIReport({ report, item, actionable }) {
+  if (!report || report.state === 'skipped') return <p className="ai-incomplete">AI preflight was not run. Check the creative and any proof manually.</p>;
+  if (report.state === 'unavailable') return <Notice><strong>AI preflight incomplete</strong><p>{report.message}</p>
+    <p>Review the attachment manually or run preflight again. Rule checks are still available.</p></Notice>;
+  const count = report.findings.length;
+  return <section className="ai-report">
+    <div className="ai-summary"><Icon name="sparkle" /><strong>AI preflight</strong>
+      <Badge color={count ? 'amber' : 'teal'}>{count ? count + (count === 1 ? ' suggestion' : ' suggestions') : 'No suggestions'}</Badge></div>
+    <small>{report.includedProof ? 'Copy + attachment' : 'Copy only'} · {report.model} · {timestamp(report.at)}</small>
+    <p>{report.summary}</p>
+    {count > 0 && <small>Advisory · Verify against the original before acting.</small>}
+    <AIList report={report} item={item} actionable={actionable} />
+  </section>;
+}
+
+export function Preflight({ version, item, ...actions }) {
+  return <Panel title="Preflight findings"><p className="finding-count">{openFindings(version).length} open rule checks · {version.policyVersion || 'Earlier demo policy'}</p>
+    <Findings findings={version.findings} dispositions={version.dispositions} {...actions} />
+    <AIReport report={version.aiPreflight} item={item} actionable={Boolean(item && actions.onRequest)} /></Panel>;
 }
