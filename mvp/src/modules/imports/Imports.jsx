@@ -48,7 +48,7 @@ export default function Imports({ go, demo }) {
   }
   return <><Intro title="Import reviews" detail="Bring an existing tracker into the review queue.">
     <Button variant="secondary" glyph="download" onClick={() => template(false)}>Excel template</Button>
-    {demo && <Button glyph="file" onClick={() => template(true)}>Try sample workbook</Button>}</Intro>
+    {demo && <Button data-guide="workbook" glyph="file" onClick={() => template(true)}>Try sample workbook</Button>}</Intro>
     <div className="form-stack import-flow">
       <Panel title="1 · Select your tracker"><div className="fields">
         <label>Excel or CSV file<input disabled={busy} type="file" accept=".xlsx,.csv" onChange={async event => {
@@ -79,7 +79,7 @@ export default function Imports({ go, demo }) {
               <option value="">{preview.required.includes(key) ? 'Select column' : 'Skip'}</option>
               {Object.entries(preview.columns).map(([i, text]) => <option key={i} value={i}>{Number(i) + 1} · {text}</option>)}
             </select></label>)}</div>
-        <div className="form-actions sheet-controls"><Button variant={dirty ? 'primary' : 'secondary'} glyph="refresh"
+        <div className="form-actions sheet-controls"><Button data-guide="preview" variant={dirty ? 'primary' : 'secondary'} glyph="refresh"
           onClick={() => inspect(upload, { sheet, header, mapping })}>Update preview</Button>
           <small>{dirty ? 'Refresh the preview to apply changes.' : preview.issue || 'Required fields are marked with *.'}</small></div>
       </Panel>}
@@ -99,7 +99,7 @@ export default function Imports({ go, demo }) {
             <td>{row.status || '—'}</td><td>{row.issue ? <span className="overdue">{row.issue}</span> :
               <Badge color={row.findings ? 'amber' : 'teal'}>{row.findings ? row.findings + ' flagged' : 'Ready'}</Badge>}</td>
           </tr>)}</tbody></table></div>
-        <div className="sheet-controls form-actions"><Button disabled={busy || !selected.length || (demo && selected.length > 16 - workspaceTotal)} glyph="arrow" onClick={commit}>
+        <div className="sheet-controls form-actions"><Button data-guide="commit" disabled={busy || !selected.length || (demo && selected.length > 16 - workspaceTotal)} glyph="arrow" onClick={commit}>
           Import {selected.length} {selected.length === 1 ? 'review' : 'reviews'}</Button><Button variant="bare" onClick={() => go('queue')}>Cancel</Button></div>
       </Panel>}
       {busy && <p role="status">Processing workbook…</p>}{error && <p role="alert" className="form-error">{error}</p>}

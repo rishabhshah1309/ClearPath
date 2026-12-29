@@ -59,7 +59,7 @@ export default function Team({ workspace, workspaceId }) {
     } catch (failure) { setError(failure.message); }
   }
   return <><Intro title="Team & access" detail="Set product access, decision authority and reviewer availability.">
-    <Refresh /><Button glyph="plus" onClick={() => { reset(); setEdit({}); }}>Add member</Button></Intro>
+    <Refresh /><Button data-guide="member" glyph="plus" onClick={() => { reset(); setEdit({}); }}>Add member</Button></Intro>
     {invitation && <div className="invite"><Notice tone="clear"><strong>Private access for {invitation.name}</strong>
       <p>Save this link now. Anyone with it can act as this member. Share it privately.</p>
       <div className="form-actions"><Button glyph="copy" onClick={async () => {

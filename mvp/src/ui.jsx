@@ -2,6 +2,11 @@ import { createContext, useContext, useState } from 'react';
 import { statusInfo, textFields } from './shared.js';
 
 const paths = {
+  guide: 'M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM14 3v18M7 8h4m-4 4h3',
+  sparkle: 'M10 3c0 6 2 9 8 9-6 0-8 3-8 9 0-6-2-9-8-9 6 0 8-3 8-9ZM19 2v6m-3-3h6',
+  close: 'M5 5l14 14M19 5L5 19',
+  locate: 'M12 2v4m0 12v4M2 12h4m12 0h4M12 4a8 8 0 1 0 .001 0M12 10a2 2 0 1 0 .001 0',
+  send: 'M12 19V5m-6 6 6-6 6 6',
   shield: 'M12 3 4 6v5c0 5 3 8 8 10 5-2 8-5 8-10V6z M8 12l3 3 5-6',
   queue: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
   file: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h8',
@@ -87,7 +92,7 @@ export function CommandForm({ action, item, label, glyph, children }) {
     setError('');
     try { await mutate(action, item, input, form); } catch (failure) { setError(failure.message); }
   }
-  return <form className="fields stack" onSubmit={submit}>{children}<ActionRow label={label} glyph={glyph} error={error} /></form>;
+  return <form data-command={action} className="fields stack" onSubmit={submit}>{children}<ActionRow label={label} glyph={glyph} error={error} /></form>;
 }
 
 export function Pages({ workspace, filters, setFilters }) {

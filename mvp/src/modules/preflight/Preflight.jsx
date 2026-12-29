@@ -14,8 +14,8 @@ export function Findings({ findings, dispositions = {}, onResolve, onRequest, on
       {disposition && <p className="disposition-note">{disposition.note}</p>}
       {onResolve && <div className="form-actions">{disposition
         ? <Button variant="secondary" onClick={() => onReopen(finding)}>Reopen finding</Button>
-        : <><Button glyph="check" variant="secondary" onClick={() => onResolve(finding)}>Address finding</Button>
-          <Button glyph="chat" variant="secondary" onClick={() => onRequest(finding)}>Request change</Button></>}
+        : <><Button data-guide="disposition" glyph="check" variant="secondary" onClick={() => onResolve(finding)}>Address finding</Button>
+          <Button data-guide="finding-change" glyph="chat" variant="secondary" onClick={() => onRequest(finding)}>Request change</Button></>}
       </div>}
     </Notice>;
   });

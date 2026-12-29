@@ -1,3 +1,4 @@
+import { Handoff } from '../../WorkspaceAccess.jsx';
 import { useRef, useState } from 'react';
 import { Back, Badge, Button, CommandForm, Copy, Field, Icon, Intro, Notice, Panel, Proof,
   ProofField, Refresh, Term, useWorkspaceUi, Pages } from '../../ui.jsx';
@@ -62,8 +63,8 @@ function ObservationForm({ item, record, correction, guided }) {
       <Field label="Observed URL" name="url" value={item.url} required type="url" limit={400} />
       <Field label="Observed copy" name="copy" required rows={6} limit={5000} />
       <Field label={verify ? 'Verification rationale' : 'Reviewer note (optional)'} name="note" rows={2} limit={800} required={verify} />
-      {guided && <div className="form-actions"><Button glyph="copy" variant="secondary" onClick={() => sample(false)}>Use sample live copy</Button>
-        <Button glyph="copy" variant="secondary" onClick={() => sample(true)}>Use matching sample copy</Button></div>}
+      {guided && <div className="form-actions"><Button data-guide="sample-wrong" glyph="copy" variant="secondary" onClick={() => sample(false)}>Use sample live copy</Button>
+        <Button data-guide="sample-match" glyph="copy" variant="secondary" onClick={() => sample(true)}>Use matching sample copy</Button></div>}
     </CommandForm></div></Panel>;
 }
 function CorrectionForm({ item, record, correction, guided }) {
@@ -80,7 +81,7 @@ function CorrectionForm({ item, record, correction, guided }) {
     <Field label="Corrected copy" name="copy" value={correction?.copy || ''} required rows={6} limit={5000} />
     <Field label="What changed" name="note" required rows={3} limit={800} />
     <ProofField label="Correction proof (optional)" />
-    {guided && <Button glyph="copy" variant="secondary" onClick={sample}>Use sample correction</Button>}
+    {guided && <Button data-guide="sample" glyph="copy" variant="secondary" onClick={sample}>Use sample correction</Button>}
   </CommandForm></div></Panel>;
 }
 function CaseActions({ item, record, role, guided }) {
@@ -129,13 +130,16 @@ function CaseSummary({ item, record }) {
   </Notice>;
 }
 export function Placement({ item, role, go, guided }) {
+  const { workspace, workspaceId, flash } = useWorkspaceUi();
   const approved = approvedVersion(item);
   const record = openFollowup(item) || item.placement?.followups.at(-1);
   const earlier = item.placement?.followups.filter(entry => entry.reference !== record?.reference) || [];
   return <><Back onClick={() => go('placements')}>Affiliate placements</Back>
     <Intro kicker={item.reference + ' / AFFILIATE VERIFICATION'} title="Verify affiliate placement" detail={item.title + ' · ' + item.partner}>
-      <Button glyph="file" variant="secondary" onClick={() => go('detail', item.id)}>Open submission</Button><Refresh /></Intro>
+      <Button data-guide="submission" glyph="file" variant="secondary" onClick={() => go('detail', item.id)}>Open submission</Button><Refresh /></Intro>
     <CaseSummary item={item} record={record} />
+    {record && !record.closedAt && record.owner !== role && <Handoff mode={workspace.mode} role={role}
+      workspaceId={workspaceId} recordId={item.id} flash={flash} />}
     <div className="detail-grid"><div className="column"><Panel title={'Approved version ' + approved.number}>
       <Copy>{approved.copy}</Copy><dl className="facts"><Term label="Approved URL">{item.url}</Term></dl></Panel>
       <Corrections record={record} /><Observations item={item} />

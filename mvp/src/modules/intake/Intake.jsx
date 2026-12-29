@@ -42,7 +42,7 @@ export default function Intake({ back, demo }) {
   }
 
   return <><Back onClick={back}>My submissions</Back><Intro title="New submission" detail="Send the creative, launch details, and evidence needed for review.">
-    {demo && workspace.me.products.includes('Personal loan') && <Button glyph="copy" variant="secondary" onClick={sample}>Use sample creative</Button>}</Intro>
+    {demo && workspace.me.products.includes('Personal loan') && <Button data-guide="sample" glyph="copy" variant="secondary" onClick={sample}>Use sample creative</Button>}</Intro>
     <form ref={formRef} className="form-stack" onSubmit={submit} onInput={() => setFindings(null)}>
       <Panel title="Submission details"><div className="fields">
         <Field label="Creative title" name="title" required /><Field label="Target launch date" name="launch" type="date" required />

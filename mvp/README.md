@@ -4,12 +4,23 @@ ClearPath Review is a shared marketing compliance workspace for a fictional cons
 
 | Entry point | Use it for | Storage |
 |---|---|---|
+| [Interactive walkthrough](https://clearpath-review-rose.vercel.app/demo?walkthrough=1) | Follow one new campaign through both roles, including a hold and correction | Separate seven-day practice workspace |
 | [Guided demo](https://clearpath-review-rose.vercel.app/demo) | Sample cases and blank practice workspaces | Private, expires after seven days |
 | [Live workspace](https://clearpath-review-rose.vercel.app/live) | Marketing submissions, creative files, approvals, and placement history | Private, no demo expiration |
 
 Name the workspace and its two leads, then save their private access links separately. Marketing can submit PDF, PNG, or JPEG creative files up to 2 MB with the exact copy and supporting evidence. Each version retains its linked file. From the submitted record, choose **Open in Compliance** to open the same submission with Compliance access. **Copy review link** shares the record address without the role credential. A recipient without that role's access will be prompted for their access link.
 
 **Quick evaluator path.** Select **Start guided demo**, open the two role links, and choose **Open guided case** in Compliance. The three sample cases cover an affiliate loan landing page, a credit card email, and a mortgage guide. Try the payment finding in the loan case. Keep the existing Marketing and Compliance tabs open to see each handoff.
+
+## Interactive walkthrough and on-device help
+
+Choose **Start walkthrough → New submission → Use sample creative**. Run preflight, submit and use **Open in Compliance** in the same tab. Try asking **Why is approval blocked?** in **Ask AI**. Use **Show me** to locate the finding. Request a change, revise in Marketing and approve the corrected version in Compliance. Open the placement record, simulate a discrepancy and follow the hold through independent verification and release. Return to the submission for **Download record**.
+
+**Help & AI** opens on any page. The walkthrough highlights real controls. **Next step** previews guidance without acting. Progress follows the saved review state and visible form. Closing the panel pauses guidance. The tab keeps the open or paused preference for each workspace. Questions clear on closing or moving to another review context.
+
+The [guide module](src/modules/guide) uses a small local nearest-neighbor classifier trained on example questions. When an on-device browser language model is already available it can classify ambiguous questions. Only a known topic is accepted. Answers come from workflow instructions and current role, permissions, version, findings and placement status. This assistant has limited topic coverage and can misunderstand questions. It cannot change records, give legal advice or inspect proof images. No question, screenshot or creative is sent to an AI provider. Ordinary submissions and uploads still go to the ClearPath API.
+
+The walkthrough uses the [Scribe Guide Me](https://support.scribehow.com/articles/2872363521-how-to-launch-guide-me-for-interactive-walkthroughs) and [Sidekick](https://support.scribehow.com/articles/8006769210-using-scribe-sidekick) interaction patterns. [OpenScribe](https://github.com/sammargolis/OpenScribe) is a medical transcription project. ClearPath uses its own guidance logic and interface, with no recording or transcription dependency.
 
 ## Onboard a team
 

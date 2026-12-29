@@ -16,8 +16,8 @@ function Record({ item, go }) {
   return <Panel title="Approval record"><Notice tone="clear"><strong>Version {item.decision.version} approved</strong>
     <p>{item.decision.rationale}</p><small>{item.decision.actor || 'Compliance'} · {timestamp(item.decision.at)}</small></Notice>
     {activeHold(openFollowup(item)) && <p className="overdue">Affiliate placement on hold. Check the placement record before sharing this creative with the partner.</p>}
-    <div className="form-actions"><Button glyph="download" variant="secondary" onClick={exportRecord}>Download record</Button>
-      {canVerify(item) && <Button glyph="link" variant="secondary" onClick={() => go('placement', item.id)}>Open placement record</Button>}</div></Panel>;
+    <div className="form-actions"><Button data-guide="audit" glyph="download" variant="secondary" onClick={exportRecord}>Download record</Button>
+      {canVerify(item) && <Button data-guide="placement" glyph="link" variant="secondary" onClick={() => go('placement', item.id)}>Open placement record</Button>}</div></Panel>;
 }
 function Activity({ item }) {
   return <Panel title="Activity"><ol className="activity">{item.activity.slice().reverse().map((event, index) =>
@@ -51,11 +51,11 @@ export default function Submission({ item, role, go, handoff }) {
 
   return <><Back onClick={() => go('queue')}>{queue}</Back>
     <Intro kicker={item.reference + ' / SUBMISSION'} title={item.title} detail={item.product + ' · ' + (item.partner || item.channel) + ' · Version ' + version.number}>
-      {version.number > 1 && <Button glyph="compare" variant="secondary" onClick={() => go('compare', item.id)}>Compare versions</Button>}
-      {(mine || (!marketing && !item.reviewer && !item.authors.includes(me.id))) && ['submitted', 'resubmitted'].includes(item.status) && <Button glyph="shield" onClick={() => run('claim')}>Start review</Button>}
-      {reviewing && <><Button glyph="chat" variant="secondary" onClick={() => openForm('feedback')}>Request changes</Button>
-        {!open.length && me.permissions.includes('approve') && <Button glyph="check" onClick={() => openForm('approve')}>Approve</Button>}</>}
-      {marketing && item.status === 'changes_requested' && <Button glyph="arrow" onClick={() => go('revise', item.id)}>Revise submission</Button>}
+      {version.number > 1 && <Button data-guide="compare" glyph="compare" variant="secondary" onClick={() => go('compare', item.id)}>Compare versions</Button>}
+      {(mine || (!marketing && !item.reviewer && !item.authors.includes(me.id))) && ['submitted', 'resubmitted'].includes(item.status) && <Button data-guide="claim" glyph="shield" onClick={() => run('claim')}>Start review</Button>}
+      {reviewing && <><Button data-guide="request" glyph="chat" variant="secondary" onClick={() => openForm('feedback')}>Request changes</Button>
+        {!open.length && me.permissions.includes('approve') && <Button data-guide="approve" glyph="check" onClick={() => openForm('approve')}>Approve</Button>}</>}
+      {marketing && item.status === 'changes_requested' && <Button data-guide="revise" glyph="arrow" onClick={() => go('revise', item.id)}>Revise submission</Button>}
     </Intro>
     <div className="meta-band"><Status item={item} /><span><Icon name="clock" /> Launch {day(item.launch)}</span>
       {isReviewWork(item) && <span>Review target · {day(reviewTarget(item))}</span>}<span>Next owner · {statusInfo[item.status][2]}</span><Refresh variant="bare" /></div>

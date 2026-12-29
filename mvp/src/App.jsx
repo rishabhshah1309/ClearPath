@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import Guide, { rememberGuide } from './modules/guide/Guide.jsx';
 import Team from './modules/team/Team.jsx';
 import Imports from './modules/imports/Imports.jsx';
 import Intake from './modules/intake/Intake.jsx';
@@ -28,7 +29,7 @@ function Sidebar({ me, screen, role, workspace, mode, workspaceId, go, leave }) 
   ];
   const other = role === 'marketing' ? 'compliance' : 'marketing';
   return <aside id="sidebar"><nav aria-label="Workspace">
-    {links.map(([target, label, glyph, active]) => <button key={target} type="button" className={'nav-button' + (active ? ' active' : '')}
+    {links.map(([target, label, glyph, active]) => <button data-guide={target} key={target} type="button" className={'nav-button' + (active ? ' active' : '')}
       aria-current={active ? 'location' : undefined} onClick={() => go(target)}><Icon name={glyph} />{label}</button>)}
     </nav><div className="sidebar-bottom"><strong>{workspace}</strong>
     <a className="role-navigation" href={accessUrl(mode, other, { workspaceId })}><Icon name="arrow" />{roleNames[other]} workspace</a>
@@ -191,13 +192,16 @@ export default function App() {
       setBusy(false);
     }
   }
-  async function create(fields) {
+  async function create(fields, practice = false) {
     setError('');
     try {
       return await run(async () => {
         const created = await request(null, 'POST', { action: 'create', mode: entry.mode, ...fields });
         for (const role of Object.keys(roleNames)) rememberAccess(entry.mode, role, created[role]);
-        setLinks(created);
+        if (practice && created.mode === 'demo') {
+          rememberGuide(created.id, 'practice');
+          location.assign(accessUrl('demo', 'marketing', { workspaceId: created.id, token: created.marketing }));
+        } else setLinks(created);
         return true;
       });
     } catch (failure) {
@@ -278,12 +282,13 @@ export default function App() {
   const workspaceId = validated.current?.workspaceId;
   const guided = mode === 'demo' && item && (item.id === workspace.demoId || item.title === 'Personal loan landing page');
   const { screen } = route;
+  const practice = () => create({ sample: false }, true);
   let content;
   if (loading) content = <p role="status">Loading workspace…</p>;
   else if (!role && token.current) content = <div className="form-actions"><p>The workspace could not load.</p>
     <Button glyph="refresh" onClick={() => refresh(true)}>Try again</Button><Button variant="bare" onClick={() => leave()}>Leave session</Button></div>;
   else if (!role && entry.role) content = <RoleAccess {...entry} error={error} />;
-  else if (!role && mode) content = <WorkspaceLauncher {...{ mode, links, create, error, flash }} />;
+  else if (!role && mode) content = <WorkspaceLauncher {...{ mode, links, create, practice, error, flash }} />;
   else if (!role) content = <Portal />;
   else if (route.id && !item) content = <div className="form-actions"><p role="status">Opening submission…</p>
     <Button variant="bare" onClick={() => refresh(true)}>Retry</Button><Button variant="bare" onClick={() => go('queue')}>Back to queue</Button></div>;
@@ -301,7 +306,7 @@ export default function App() {
     <Queue {...listProps} />
   </>;
 
-  return <WorkspaceUi.Provider value={{ workspace, api, busy, refresh, flash, openProof, preflight, mutate }}>
+  return <WorkspaceUi.Provider value={{ workspace, workspaceId, api, busy, refresh, flash, openProof, preflight, mutate }}>
     <header id="top"><div className="brand-area"><button className="brand brand-button" type="button" onClick={() => role ? go('queue') : location.assign('/')}>
       <span className="brand-mark"><Icon name="shield" /></span>ClearPath<span className="brand-light"> Financial</span></button>
       <span className="brand-separator" /><span className="brand-context">Marketing Compliance</span></div>
@@ -314,7 +319,9 @@ export default function App() {
       {role && <Sidebar me={workspace.me} {...{ screen, role, go, leave, mode, workspaceId }} workspace={workspace.name} />}
       <main id="main" ref={main} tabIndex={-1}>{content}</main>
     </div>
-    <div className="toast" role="status" hidden={!toast}>{toast}</div>
+    {!loading && <Guide key={workspaceId || 'launcher'} {...{ workspace, workspaceId, item, screen, mode, guided, busy }}
+      access={entry.role} linksReady={Boolean(links)} />}
+    <div className="toast"  role="status" hidden={!toast}>{toast}</div>
     <dialog id="proof-viewer" ref={dialog} aria-labelledby="proof-title" onClose={() => setProof(null)}>{proof &&
       <><div className="proof-dialog-head"><h2 id="proof-title">{proof.name}</h2>
         <form method="dialog"><button className="button secondary" type="submit">Close</button></form></div>

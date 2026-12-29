@@ -14,7 +14,7 @@ export function Revise({ item, go, guided }) {
   }
   return <><Back onClick={() => go('detail', item.id)}>Submission</Back>
     <Intro title="Revise submission" detail={item.title}>
-      {guided && <Button glyph="copy" variant="secondary" onClick={sample}>Use sample revision</Button>}</Intro>
+      {guided && <Button data-guide="sample" glyph="copy" variant="secondary" onClick={sample}>Use sample revision</Button>}</Intro>
     <div className="detail-grid"><Panel title={'Version ' + (version.number + 1)}><div ref={formSlot}>
       <CommandForm item={item} action="revise" label={'Resubmit version ' + (version.number + 1)}>
         <Field label="Revised creative copy" name="copy" value={version.copy} required rows={7} limit={5000} />

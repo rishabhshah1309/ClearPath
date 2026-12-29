@@ -35,7 +35,7 @@ export default function Queue({ workspace, go, filters, setFilters }) {
     {guided && <aside className="demo-callout guided-callout"><span className="callout-icon"><Icon name="file" /></span>
       <div><strong>Guided demo · {guided.title}</strong><p>{marketing ? 'See what compliance requested, then submit a revision.'
         : 'Review the flagged payment claim, request changes, then verify the approved placement.'}</p></div>
-      <Button glyph="arrow" variant="secondary" onClick={() => go('detail', guided.id)}>Open guided case</Button></aside>}
+      <Button data-guide="case" glyph="arrow" variant="secondary" onClick={() => go('detail', guided.id)}>Open guided case</Button></aside>}
     <section className="stats" aria-label="Queue totals">{metrics.map(([label, value, glyph]) =>
       <article className="stat" key={label}><span className="stat-icon"><Icon name={glyph} /></span><div><strong>{value}</strong><span>{label}</span></div></article>)}</section>
     <section className="panel"><div className="panel-head queue-head"><h2>Submissions</h2><div className="queue-tools">
