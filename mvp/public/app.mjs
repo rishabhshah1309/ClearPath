@@ -255,6 +255,48 @@ function proofMarkup(proof) {
     <div class="form-actions">${proof.type.startsWith('image/') ? button('View proof', 'view-proof:' + proof.id, 'file', 'secondary') : ''}
     ${button('Download proof', 'download-proof:' + proof.id, 'download', 'secondary')}</div></div>`;
 }
+
+async function addSampleProof(form, copy, name) {
+  if (form.elements.proofFile.files.length) return;
+  busy = true;
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = 840;
+    canvas.height = 400;
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    context.fillStyle = '#eef4ff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = '#152236';
+    context.fillRect(0, 0, canvas.width, 78);
+    context.fillStyle = '#ffffff';
+    context.font = 'bold 26px sans-serif';
+    context.fillText('RateBridge · Demo placement', 34, 50);
+    context.fillStyle = '#152236';
+    context.font = '26px sans-serif';
+    let y = 134;
+    for (const paragraph of copy.split('\n')) {
+      let line = '';
+      for (const word of paragraph.split(' ')) {
+        const candidate = line ? line + ' ' + word : word;
+        if (context.measureText(candidate).width > 770 && line) {
+          context.fillText(line, 34, y);
+          y += 35;
+          line = word;
+        } else line = candidate;
+      }
+      context.fillText(line, 34, y);
+      y += 53;
+    }
+    const proof = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    if (!proof || form.elements.proofFile.files.length) return;
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([proof], name, { type: 'image/png' }));
+    form.elements.proofFile.files = transfer.files;
+  } catch {
+    flash('Sample copy filled. You can choose a creative proof file.');
+  } finally { busy = false; }
+}
 function findingsMarkup(findings, dispositions = {}, actionable = false) {
   return findings.length ? findings.map(finding => {
     const disposition = dispositions[finding.id];
@@ -686,12 +728,14 @@ document.addEventListener('click', async event => {
     updateChannel(form);
     $('#draft-findings').textContent = '';
     form.elements.title.focus();
+    await addSampleProof(form, sampleCopy, 'ratebridge-draft-proof.png');
   }
   if (action === 'sample-revision') {
     const form = $('#main form');
     form.elements.copy.value = sampleRevision;
     form.elements.note.value = 'Removed the monthly payment claim and kept the affiliate disclosure with the offer.';
     form.elements.copy.focus();
+    await addSampleProof(form, sampleRevision, 'ratebridge-revision-proof.png');
   }
   if (action === 'sample-live' || action === 'copy-approved') {
     const item = current();
