@@ -29,7 +29,9 @@ function Reply({ turn }) {
       {issue.url && <a className="source" href={issue.url} target="_blank" rel="noopener noreferrer">{issue.label} ↗</a>}
     </section>)}
     {turn.rewrite && <section className="ai-rewrite">
-      <strong>Suggested copy</strong><p>{turn.rewrite}</p>
+      <strong>Suggested copy</strong>
+      <small>{turn.wordCount} words{turn.overLimit ? ' · Exceeds requested length' : ''}</small>
+      <p>{turn.rewrite}</p>
       <button className="guide-inline" onClick={copy}><Icon name="copy" />{copied || 'Copy suggestion'}</button>
     </section>}
     <small>Verify claims and evidence before use. Only Compliance can approve.</small>

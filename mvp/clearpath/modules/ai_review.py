@@ -39,7 +39,9 @@ Use 'evidence' for unsupported claims, proof mismatches, unclear wording or miss
 Do not invent terms, eligibility, regulatory citations, URLs, dates, fees, rates or partner relationships.
 Keep supported facts and existing disclosures. Remove unsupported promises in suggested copy.
 Respond in plain text fields. Start with a concise direct answer. For a review give up to three
-prioritized findings. For follow-ups answer the specific question, omit redundant issues.
+prioritized findings. Only report actionable risks. Never list correct or compliant elements as
+findings. Keep observations that need no change in the answer. When a word limit is requested,
+aim well below it and never claim to have met a word count. For follow-ups answer the specific question, omit redundant issues.
 For each issue give a short title, source, short VERBATIM quote from copy or proof (empty for omissions),
 why it matters, and a precise fix or evidence request. Quote copy exactly, without ellipses.
 Use 'missing' with empty quote for omissions. Only select proof when attached. Provide a usable complete
@@ -142,6 +144,13 @@ def validated(response, copy, has_proof):
         raise AppError(502, "The model did not return a complete review. Try a more focused question.") from None
 
 
+def length_check(question, rewrite):
+    words = len(rewrite.split())
+    match = re.search(r"\b(under|fewer than|less than|at most|no more than|max(?:imum)?) (\d{1,4}) words?\b", question, re.I)
+    limit = int(match[2]) - int(match[1].lower() in ("under", "fewer than", "less than")) if match else None
+    return {"wordCount": words, "overLimit": limit is not None and words > limit}
+
+
 def review(store, budget_store, workspace, user, command, now):
     question = read_text(command.get("question"), "a creative review question", 700)
     history = read_text(command.get("history"), "previous discussion", 2400, False)
@@ -196,4 +205,4 @@ def review(store, budget_store, workspace, user, command, now):
     body.update(store=False, max_output_tokens=OUT_LIMIT, reasoning={"effort": "none"},
                 text={"format": {"type": "json_schema", "name": "creative_review", "strict": True, "schema": SCHEMA}})
     data = validated(send(key, body), copy, bool(proof))
-    return {**data, "model": MODEL, "version": version, "includedProof": bool(proof), "remaining": remaining}
+    return {**data, **length_check(question, data["rewrite"]), "model": MODEL, "version": version, "includedProof": bool(proof), "remaining": remaining}

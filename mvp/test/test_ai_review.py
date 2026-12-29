@@ -99,6 +99,12 @@ class CreativeTests(unittest.TestCase):
         self.send(self.marketing, req)
         self.assertIn("data:application/pdf;base64,", str(self.provider.call_args))
 
+    def test_count_words_independent_of_generated_claim(self):
+        question = "Make this under 3 words"
+        self.assertTrue(ai_review.length_check(question, "Explore personal loans.")["overLimit"])
+        self.assertFalse(ai_review.length_check("at most 3 words", "Explore personal loans.")["overLimit"])
+        self.assertEqual(ai_review.length_check(question, "Explore loans.")["wordCount"], 2)
+
     def test_draft_and_followup_leave_no_record(self):
         self.send(self.marketing, dict(self.request, draft=DRAFT, history="Review the earlier claim"))
         prompt = self.provider.call_args.args[1]["input"][0]["content"][0]["text"]

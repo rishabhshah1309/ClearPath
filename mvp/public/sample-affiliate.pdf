@@ -1,0 +1,45 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Count 1 /Kids [3 0 R] >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 390] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+6 0 obj
+<< /Length 623 >>
+stream
+0.97 0.97 0.95 rg 0 0 612 390 re f
+0.10 0.26 0.23 rg 0 310 612 80 re f
+BT /F2 21 Tf 38 342 Td 1 1 1 rg (RateBridge) Tj ET
+BT /F1 10 Tf 441 344 Td 1 1 1 rg (DEMO  /  PARTNER AD) Tj ET
+BT /F2 11 Tf 38 258 Td 0.12 0.36 0.30 rg (CLEARPATH   /   PERSONAL LOANS) Tj ET
+BT /F2 29 Tf 38 202 Td 0.12 0.17 0.16 rg (Guaranteed approval in 60 seconds.) Tj ET
+BT /F1 15 Tf 38 164 Td (Explore personal loans with ClearPath.) Tj ET
+0.10 0.26 0.23 rg 38 85 153 45 re f
+BT /F2 14 Tf 60 102 Td 1 1 1 rg (See loan options) Tj ET
+BT /F1 11 Tf 38 46 Td 0.12 0.17 0.16 rg (We may earn a commission if you apply through links on this page.) Tj ET
+endstream
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000251 00000 n 
+0000000321 00000 n 
+0000000396 00000 n 
+trailer
+<< /Root 1 0 R /Size 7 >>
+startxref
+1070
+%%EOF
