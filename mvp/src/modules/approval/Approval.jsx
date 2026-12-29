@@ -3,7 +3,7 @@ import RevisionReview, { DecisionReminder } from '../revision-comparison/Revisio
 import { Assignment } from '../assignment/Assignment.jsx';
 import { useState } from 'react';
 import { Back, Button, ReviewButton, CommandForm, Copy, Field, Icon, Intro, Notice, Panel, Proof, Refresh, Status, Term, useWorkspaceUi } from '../../ui.jsx';
-import { activeHold, canVerify, day, download, isReviewWork, latest, openFindings, openFollowup,
+import { activeHold, canVerify, day, download, isReviewWork, latest, openFindings, pendingSuggestions, openFollowup,
   reviewTarget, roleNames, statusInfo, timestamp } from '../../shared.js';
 import { FeedbackForm, RequestedChanges } from '../feedback/Feedback.jsx';
 import { Preflight } from '../preflight/Preflight.jsx';
@@ -49,7 +49,7 @@ export default function Submission({ item, role, go, handoff }) {
   const mine = !marketing && me.id === item.reviewer;
   const reviewing = mine && item.status === 'in_review';
   const open = openFindings(version);
-  const pendingAI=version.aiPreflight?.findings.filter(f=>!['verified','dismissed'].includes(version.aiDispositions?.[f.id]?.outcome)) || [];
+  const pendingAI=pendingSuggestions(version);
   const queue = marketing ? 'My submissions' : 'Review queue';
 
   function openForm(mode, finding) {

@@ -13,6 +13,8 @@ export const sampleCopy = 'Payments from $199/month.\nExplore personal loans wit
 export const sampleRevision = 'Explore personal loans with ClearPath.\nCheck which loan terms may be available to you.\nWe may earn a commission if you apply through links on this page.';
 export const sampleEvidence = 'Demo offer brief PL-104. Verify any payment amount against the complete repayment terms before use.';
 export const latest = item => item.versions.at(-1);
+export const aiAddressed = (version,id) => ['verified','dismissed'].includes(version.aiDispositions?.[id]?.outcome);
+export const pendingSuggestions = version => (version.aiPreflight?.findings || []).filter(issue=>!aiAddressed(version, issue.id));
 export const openFindings = version => version.findings.filter(finding => !version.dispositions?.[finding.id]);
 export const highRisk = findings => findings.some(finding => (finding.severity || (finding.id === 'card' ? 'Review' : 'High')) === 'High');
 export const isReviewWork = item => ['submitted', 'in_review', 'resubmitted'].includes(item.status);

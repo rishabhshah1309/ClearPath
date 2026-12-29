@@ -106,7 +106,8 @@ def validate_proof(command):
 
 def linked_proof(submission, proof_id):
     versions = submission["versions"]
-    cases = (submission.get("placement") or {}).get("followups", [])
+    cases = [case for decision in [submission, *submission.get("pastDecisions", [])]
+             for case in decision.get("placement", {}).get("followups", [])]
     return any((version.get("proof") or {}).get("id") == proof_id for version in versions) or any(
         (correction.get("proof") or {}).get("id") == proof_id
         for case in cases for correction in case.get("corrections", [])

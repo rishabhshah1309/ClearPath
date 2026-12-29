@@ -27,5 +27,5 @@ export function DecisionHistory({item}){
   if(!item.pastDecisions?.length) return null;
   return <Panel title="Previous decisions">{item.pastDecisions.slice().reverse().map((decision,i)=>
     <div key={i}><strong>{statusInfo[decision.status][0]} · v{decision.version}</strong>
-    <p>{decision.rationale}</p><small>{decision.actor} · {timestamp(decision.at)}</small></div>)}</Panel>;
+    <p>{decision.rationale}</p>{decision.placement && <p>{decision.placement.observations.length} prior placement checks archived with this decision.</p>}<small>{decision.actor} · {timestamp(decision.at)}</small></div>)}</Panel>;
 }

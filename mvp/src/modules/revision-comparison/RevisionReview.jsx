@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Badge, Button, Icon, useWorkspaceUi } from '../../ui.jsx';
-import { timestamp } from '../../shared.js';
+import { aiAddressed, timestamp } from '../../shared.js';
 
 const groups = [
   ['outstanding', 'Outstanding', 'amber'], ['new', 'New issues', 'rose'],
@@ -24,7 +24,7 @@ function FindingRow({ row, item, after, followUp }) {
         {(isNew ? row.quote : row.currentQuote) && <blockquote>{isNew ? row.quote : row.currentQuote}</blockquote>}
         <p>{row.reason}</p>{row.fix && <p><b>Suggested fix</b> {row.fix}</p>}</div>
     </div>
-    {followUp && row.status !== 'resolved' && <Button variant="secondary" glyph="chat" onClick={() => followUp(row)}>Request follow-up</Button>}
+    {followUp && row.status !== 'resolved' && !aiAddressed(after,row.currentFinding) && <Button variant="secondary" glyph="chat" onClick={() => followUp(row)}>Request follow-up</Button>}
   </article>;
 }
 
@@ -33,7 +33,7 @@ export function DecisionReminder({ version }) {
   const comparison = version.aiPreflight?.comparison;
   if (!comparison || comparison.state !== 'complete') return <p className="revision-warning">
     AI comparison incomplete. Verify earlier requests and the current evidence manually.</p>;
-  const pending = comparison.rows.filter(r => r.status !== 'resolved').length;
+  const pending = comparison.rows.filter(r => r.status !== 'resolved' && !aiAddressed(version,r.currentFinding) && !version.dispositions?.[r.rule]).length;
   return pending ? <p className="revision-warning">{pending} {pending === 1 ? 'item needs' : 'items need'} review.
     Check the revision comparison and explain your decision below.</p> : null;
 }

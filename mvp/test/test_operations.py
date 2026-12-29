@@ -135,6 +135,7 @@ class Operations(unittest.TestCase):
         self.transition(c,"approve",accepted,note="OK",confirmed=True,status=409)
         dismissed=self.act("ai_disposition",accepted,**dict(cmd,outcome="dismissed",note="Not a payment claim"))
         self.assertEqual(dismissed["activity"][-1]["disposition"]["actor"],"Riley")
+        self.transition(c,"request_changes",dismissed,aiFindingIds="ai-1",note="Closed",status=409)
         opened=self.act("ai_disposition",dismissed,**dict(cmd,outcome="reopen"))
         verified=self.act("ai_disposition",opened,**dict(cmd,outcome="verified",note="PL-104"))
         approved=self.act("approve",verified,note="Supported",confirmed=True)
@@ -156,3 +157,13 @@ class Operations(unittest.TestCase):
         self.assertEqual(report["channels"]["Affiliate"],27)
         self.assertEqual(report["rules"]["payment"],1)
         self.assertEqual(report["current"],dict(completed=1,approved=1,median=3,first=0,revisions=1))
+
+    def test_reapproval_requires_new_placement_check(self):
+        active=self.act("claim",self.submit())
+        approved=self.act("approve",active,confirmed=True,note="Evidence OK")
+        observed=self.act("observe_placement",approved,copy=CORRECTED,url=DRAFT["url"])
+        reopened=self.act("reopen",observed,note="New review cycle")
+        final=self.act("approve",reopened,confirmed=True,note="Renewed terms")
+        self.assertEqual(len(final["pastDecisions"][0]["placement"]["observations"]),1)
+        self.assertNotIn("placement",final)
+        self.assertFalse(self.send(self.compliance,query="list=placements")["submissions"][0].get("placement"))

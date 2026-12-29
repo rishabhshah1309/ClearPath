@@ -39,6 +39,9 @@ def summary(item):
         result["decision"] = {"version": item["decision"]["version"], "validThrough": item["decision"].get("validThrough")}
         result["elapsed"] = elapsed(item["decision"]["at"], versions[0]["at"])
         result["reviewMs"] = result["elapsed"] - sum(result["waits"])
+    for archived in item.get("pastDecisions", []):
+        result["proofIds"].extend(c["proof"]["id"] for case in archived.get("placement", {}).get("followups", [])
+                                  for c in case.get("corrections", []) if c.get("proof"))
     if item.get("placement"):
         cases = item["placement"]["followups"]
         result["proofIds"].extend(c["proof"]["id"] for case in cases for c in case.get("corrections", []) if c.get("proof"))

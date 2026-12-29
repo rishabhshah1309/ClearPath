@@ -150,6 +150,8 @@ def cite(store, workspace, user, command, item, now):
     if len(issues) != len(selected) or command.get("findingId") or command.get("quote"):
         raise AppError(422, "Only cite AI findings from this version.")
     if not ticket:
+        if any(version.get("aiDispositions", {}).get(i["id"], {}).get("outcome") in ("verified", "dismissed") for i in issues):
+            raise AppError(409, "Reopen a dismissed or verified finding before requesting a fix.")
         for issue in issues:
             version.setdefault("aiDispositions", {})[issue["id"]] = dict(
                 issueId=issue["id"], outcome="requested", actor=user["name"], actorId=user["id"],

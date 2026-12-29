@@ -77,6 +77,8 @@ def baseline(item, before):
     for row in prior.get("rows", []):
         if row["status"] not in ("outstanding", "unverified"):
             continue
+        if before.get("aiDispositions", {}).get(row.get("currentFinding"), {}).get("outcome") in ("dismissed", "verified") and not row.get("rule"):
+            continue
         if row.get("rule") in before.get("dispositions", {}) and row.get("rule") != change.get("findingId"):
             continue
         existing = next((r for r in rows if

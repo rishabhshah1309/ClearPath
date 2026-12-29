@@ -1,3 +1,4 @@
+import {useState} from 'react';
 import { Intro, Panel, Refresh, Button } from '../../ui.jsx';
 import { day } from '../../shared.js';
 
@@ -14,6 +15,8 @@ function value(n, unit) {
   return +n.toFixed(1) + unit;
 }
 export default function Analytics({workspace:w,filters,setFilters,go}) {
+  const [trend,setTrend]=useState('completed');
+  const duration=trend==='median';
   const data=w.analytics, days=Number(filters.days || 30);
   const reviewers=w.members.filter(m=>m.active && m.role==='compliance');
   const keys=[['completed','Reviews completed',''],['median','Median approval time','h'],['first','First-pass approvals','%'],['revisions','Revisions per decision','']];
@@ -28,8 +31,10 @@ export default function Analytics({workspace:w,filters,setFilters,go}) {
       <small>Previous {days} days · {value(data.previous[key],unit)}</small></article>)}</section>
     <div className="op-grid">
       <Panel title="Decisions over time">
+        <select aria-label="Trend metric" value={trend} onChange={e=>setTrend(e.target.value)}>
+          <option value="completed">Reviews completed</option><option value="median">Median approval time</option></select>
         <div className="op-trend">{data.buckets.map(b=><div key={b.day}>
-          <b>{b.completed}</b><div><i style={{height:100*b.completed/Math.max(1,...data.buckets.map(p=>p.completed))+'%'}} /></div>
+          <b>{value(b[trend],duration?'h':'')}</b><div><i style={{height:100*(b[trend]||0)/Math.max(0.001,...data.buckets.map(p=>p[trend]||0))+'%'}} /></div>
           <small>{day(b.day)}</small></div>)}</div>
         <p className="op-caption">{days/data.buckets.length}-day intervals · {data.current.approved} approved · {data.current.completed-data.current.approved} rejected</p>
       </Panel>

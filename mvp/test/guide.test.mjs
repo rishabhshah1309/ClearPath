@@ -130,3 +130,18 @@ test('team and import guidance respect permissions and follow the preview', () =
   marketing.ui = {mapped:true, preview:true};
   assert.equal(targets(marketing).at(-1), mark('commit'));
 });
+
+test('only unresolved AI suggestions can be requested or block approval', async () => {
+  const {pendingSuggestions} = await import('../src/shared.js');
+  const ctx = context();
+  ctx.item.status='in_review';
+  const v = ctx.item.versions[0];
+  v.findings=[];
+  v.aiPreflight={findings:[{id:'a'},{id:'b'},{id:'c'}]};
+  v.aiDispositions={a:{outcome:'dismissed'},b:{outcome:'verified'},c:{outcome:'accepted'}};
+  assert.deepEqual(pendingSuggestions(v), [{id:'c'}]);
+  assert.ok(targets(ctx).includes(mark('ai-disposition')));
+  v.aiDispositions.c.outcome='verified';
+  assert.equal(pendingSuggestions(v).length,0);
+  assert.ok(targets(ctx).includes(mark('approve')));
+});

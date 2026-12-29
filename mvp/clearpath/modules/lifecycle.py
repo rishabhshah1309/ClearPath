@@ -37,6 +37,8 @@ def reopen(item, current, command, at):
     previous = item.get("closure") or item["decision"]
     item.setdefault("pastDecisions", []).append({**previous, "status": item["status"],
         "dispositions": current.pop("dispositions", {}), "aiDispositions": current.pop("aiDispositions", {})})
+    if item.get("placement"):
+        item["pastDecisions"][-1]["placement"] = item.pop("placement")
     item.pop("closure", None)
     item["decision"] = None
     item["status"] = "changes_requested" if previous.get("previous") == "changes_requested" else "in_review"

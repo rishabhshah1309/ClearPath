@@ -1,3 +1,4 @@
+import {pendingSuggestions} from '../../shared.js';
 import AIDisposition from '../ai-dispositions/AIDisposition.jsx';
 import { useState } from 'react';
 import { Button, CommandForm, Field } from '../../ui.jsx';
@@ -31,17 +32,20 @@ export function AIRevision({ item, issues, ticket, cancel }) {
 export function AIList({ report, item, actionable, ticket }) {
   const [selected, setSelected] = useState(null);
   if (!report.findings.length) return null;
+  const version=item?.versions.at(-1);
+  const saved=version && !ticket && report===version.aiPreflight;
+  const pending=saved ? pendingSuggestions(version) : report.findings;
   return <div className="ai-list">
     {report.findings.map((issue,i) => <section key={i} className="ai-issue">
       <Citation issue={issue} proofName={report.includedProof && item?.versions.at(-1)?.proof?.name} />
       <p>{issue.why}</p><b>Suggested fix</b><p>{issue.fix}</p>
       {issue.url && <a className="source" href={issue.url} target="_blank" rel="noopener noreferrer">{issue.label} ↗</a>}
-      {item && !ticket && report === item.versions.at(-1).aiPreflight && <AIDisposition item={item} issue={issue} actionable={actionable} />}
-      {actionable && !selected && <Button variant="secondary" glyph="chat" data-guide={ticket ? undefined : 'ai-change'}
+      {saved && <AIDisposition item={item} issue={issue} actionable={actionable} />}
+      {actionable && pending.includes(issue) && !selected && <Button variant="secondary" glyph="chat" data-guide={ticket ? undefined : 'ai-change'}
         onClick={() => setSelected([issue])}>Request revision</Button>}
     </section>)}
-    {actionable && !selected && report.findings.length > 1 && <Button variant="secondary" glyph="chat"
-      onClick={() => setSelected(report.findings)}>Request all {report.findings.length} fixes</Button>}
+    {actionable && !selected && pending.length > 1 && <Button variant="secondary" glyph="chat"
+      onClick={() => setSelected(pending)}>Request all {pending.length} fixes</Button>}
     {actionable && selected && <AIRevision item={item} issues={selected} ticket={ticket} cancel={() => setSelected(null)} />}
   </div>;
 }
