@@ -99,6 +99,25 @@ class CreativeTests(unittest.TestCase):
         self.send(self.marketing, req)
         self.assertIn("data:application/pdf;base64,", str(self.provider.call_args))
 
+    def test_restore_disclosure_and_recheck_final_length(self):
+        disclosure = "We may earn a commission if you apply through links on this page."
+        result = ai_review.check_rewrite({"rewrite":"Explore loans."}, "Get approved now. " + disclosure,
+                                         "Personal loan", "Affiliate", "under 10 words")
+        self.assertEqual(result["rewrite"], "Explore loans.\n" + disclosure)
+        self.assertTrue(result["restoredDisclosure"])
+        self.assertTrue(result["overLimit"])
+        self.assertFalse(result["rewriteChecks"])
+
+    def test_do_not_restore_unsupported_claim_or_accept_changed_disclosure(self):
+        original = "Guaranteed $199/month and we receive compensation."
+        result = ai_review.check_rewrite({"rewrite":"Explore loans."}, original, "Personal loan", "Affiliate", "")
+        self.assertEqual(result["rewrite"], "Explore loans.")
+        self.assertTrue(result["changedDisclosure"])
+        self.assertIn("Affiliate compensation disclosure", result["rewriteChecks"])
+        changed = ai_review.check_rewrite({"rewrite":"We may earn a commission."}, original,
+                                          "Personal loan", "Affiliate", "")
+        self.assertTrue(changed["changedDisclosure"])
+
     def test_count_words_independent_of_generated_claim(self):
         question = "Make this under 3 words"
         self.assertTrue(ai_review.length_check(question, "Explore personal loans.")["overLimit"])

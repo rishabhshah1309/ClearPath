@@ -32,7 +32,10 @@ function Reply({ turn }) {
       <strong>Suggested copy</strong>
       <small>{turn.wordCount} words{turn.overLimit ? ' · Exceeds requested length' : ''}</small>
       <p>{turn.rewrite}</p>
-      <button className="guide-inline" onClick={copy}><Icon name="copy" />{copied || 'Copy suggestion'}</button>
+      {turn.restoredDisclosure && <small>ClearPath restored the original disclosure. Check its placement.</small>}
+      {turn.rewriteChecks?.length > 0 && <p className="ai-error">Preflight still flags {turn.rewriteChecks.join(', ')}.</p>}
+      {turn.changedDisclosure ? <p className="ai-error">The original disclosure changed. Request a rewrite that keeps it verbatim before copying.</p> :
+        <button className="guide-inline" onClick={copy}><Icon name="copy" />{copied || 'Copy suggestion'}</button>}
     </section>}
     <small>Verify claims and evidence before use. Only Compliance can approve.</small>
   </article>;

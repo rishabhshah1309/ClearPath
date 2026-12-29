@@ -37,7 +37,8 @@ mortgage = misleading mortgage claims, including guarantees or government affili
 affiliate = clear material relationship disclosure close to a recommendation if applicable.
 Use 'evidence' for unsupported claims, proof mismatches, unclear wording or missing substantiation.
 Do not invent terms, eligibility, regulatory citations, URLs, dates, fees, rates or partner relationships.
-Keep supported facts and existing disclosures. Remove unsupported promises in suggested copy.
+Keep supported facts. Always include the original full compensation disclosure verbatim in a
+complete affiliate rewrite, even for a very short requested word count. Remove unsupported promises in suggested copy.
 Respond in plain text fields. Start with a concise direct answer. For a review give up to three
 prioritized findings. Only report actionable risks. Never list correct or compliant elements as
 findings. Keep observations that need no change in the answer. When a word limit is requested,
@@ -144,6 +145,31 @@ def validated(response, copy, has_proof):
         raise AppError(502, "The model did not return a complete review. Try a more focused question.") from None
 
 
+def check_rewrite(data, copy, product, channel, question):
+    """Protect standalone affiliate disclosures and independently check the proposed copy."""
+    rewrite = data["rewrite"]
+    restored = False
+    missing = False
+    if rewrite and channel == "Affiliate" and preflight.DISCLOSURE.search(copy):
+        disclosures = [s.strip() for s in re.split(r"(?<=[.!?])\s+|[\r\n]+", copy)
+                       if preflight.DISCLOSURE.search(s)]
+        for sentence in disclosures:
+            if sentence in rewrite:
+                continue
+            # Never reinsert an entire promotional sentence that also contains an offer.
+            standalone = re.fullmatch(
+                r"we (?:may )?(?:earn|receive) (?:a )?(?:commission|compensation)"
+                r"(?: if you apply through links on this page)?[.]?", sentence, re.I)
+            if standalone and not preflight.DISCLOSURE.search(rewrite):
+                rewrite += "\n" + sentence
+                restored = True
+            else:
+                missing = True
+    checks = preflight.scan(rewrite, product, channel) if rewrite else []
+    return {**data, "rewrite": rewrite, "restoredDisclosure": restored, "changedDisclosure": missing,
+            "rewriteChecks": [f["title"] for f in checks], **length_check(question, rewrite)}
+
+
 def length_check(question, rewrite):
     words = len(rewrite.split())
     match = re.search(r"\b(under|fewer than|less than|at most|no more than|max(?:imum)?) (\d{1,4}) words?\b", question, re.I)
@@ -205,4 +231,5 @@ def review(store, budget_store, workspace, user, command, now):
     body.update(store=False, max_output_tokens=OUT_LIMIT, reasoning={"effort": "none"},
                 text={"format": {"type": "json_schema", "name": "creative_review", "strict": True, "schema": SCHEMA}})
     data = validated(send(key, body), copy, bool(proof))
-    return {**data, **length_check(question, data["rewrite"]), "model": MODEL, "version": version, "includedProof": bool(proof), "remaining": remaining}
+    return {**check_rewrite(data, copy, product, channel, question), "model": MODEL,
+            "version": version, "includedProof": bool(proof), "remaining": remaining}
