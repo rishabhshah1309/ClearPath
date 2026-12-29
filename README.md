@@ -1,10 +1,16 @@
-# ClearPath · Marketing Compliance Wireframe
+# ClearPath Review
+
+A shared marketing compliance workspace for a fictional consumer lender. Start the guided demo to see the review queue, or create a blank workspace to try intake from scratch.
+
+- [Live application](https://clearpath-review-rose.vercel.app)
+- [Seven-module walkthrough and implementation](mvp/README.md)
+- [Original wireframe](https://rishabhshah1309.github.io/ClearPath/)
+
+## Original wireframe design
 
 ClearPath Financial is a fictional consumer lender. This clickable prototype shows how its marketing compliance team could move more creative through review by catching incomplete submissions early and reducing repeat work on revisions.
 
 [Open the live wireframe](https://rishabhshah1309.github.io/ClearPath/) · [Explore the module map](https://rishabhshah1309.github.io/ClearPath/#modules)
-
-[Open the shared-workspace MVP](https://clearpath-review-rose.vercel.app) · [MVP walkthrough and setup](mvp/README.md)
 
 ## Walkthrough
 
