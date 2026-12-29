@@ -58,6 +58,7 @@ export function textFields(form) {
 
 export function fill(form, values, focus) {
   for (const [key, value] of Object.entries(values)) form.elements[key].value = value;
+  form.elements.copy?.dispatchEvent(new Event('input', { bubbles: true }));
   form.elements[focus]?.focus();
 }
 

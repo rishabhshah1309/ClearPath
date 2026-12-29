@@ -29,6 +29,10 @@ export function Button({ children, glyph, variant = 'primary', type = 'button', 
   const { busy } = useWorkspaceUi();
   return <button type={type} className={'button ' + variant} disabled={busy} {...props}>{glyph && <Icon name={glyph} />}{children}</button>;
 }
+export function ReviewButton() {
+  const { openReview } = useWorkspaceUi();
+  return <Button variant="secondary" glyph="sparkle" onClick={openReview}>AI review</Button>;
+}
 export function Back({ children, onClick }) {
   return <Button className="back" glyph="back" onClick={onClick}>{children}</Button>;
 }

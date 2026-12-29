@@ -53,6 +53,13 @@ class MemoryStore:
         self._records = {}
         self._lock = Lock()
 
+    def create_budget(self, identifier, value):
+        with self._lock:
+            if identifier in self._workspaces:
+                return False
+            self._workspaces[identifier] = (deepcopy(value), 1)
+            return True
+
     def create(self, identifier, value):
         with self._lock:
             self._workspaces[identifier] = (deepcopy(value), 1)
@@ -166,6 +173,16 @@ class BlobStore:
                                   encode_json(value), headers, control=True)
         if result is None:
             raise BlobStorageError(404, "store_unavailable")
+
+    def create_budget(self, identifier, value):
+        # Private create-only write. Concurrent initializers must read the winner.
+        try:
+            self._put(f"{self._prefix}workspaces/{identifier}.json", value, 2)
+            return True
+        except BlobStorageError as error:
+            if error.status in (400, 409, 412):
+                return False
+            raise
 
     def create(self, identifier, value):
         self._put(f"{self._prefix}workspaces/{identifier}.json", value, None if self._live else 7)

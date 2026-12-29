@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import CreativeReview from '../ai-review/CreativeReview.jsx';
+import { useImperativeHandle, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from '../../ui.jsx';
 import { roleNames } from '../../shared.js';
 import { plan, practiceProgress } from './steps.js';
@@ -84,12 +85,12 @@ function Chat({ context, current, show }) {
         <input placeholder="Ask about ClearPath…" aria-label="Ask ClearPath" maxLength={320} value={input} autoComplete="off" onChange={e => setInput(e.target.value)} />
         <button type="submit" aria-label="Send question" disabled={pending || !input.trim()}><Icon name="send" /></button>
       </form>
-      <small>On-device AI · Questions stay in this tab.</small>
+      <small>Workflow help · Questions stay in this tab.</small>
     </div>
   </div>;
 }
 
-export default function Guide(props) {
+export default function Guide({ ref, ...props }) {
   const { screen, workspaceId, workspace, item, mode } = props;
   const saved = remembered(workspaceId);
   const [practice, setPractice] = useState(saved === 'practice' || saved === 'paused-practice');
@@ -167,6 +168,11 @@ export default function Guide(props) {
     setCompact(false);
     requestAnimationFrame(() => reveal(target(turn.target), true));
   }
+  const creative = Boolean(workspace && (screen === 'intake' || (item && ['detail', 'revise', 'compare'].includes(screen))));
+  useImperativeHandle(ref, () => ({ review() { toggle(true); setTab('review'); } }));
+  useLayoutEffect(() => {
+    if (!creative && tab === 'review') setTab('guide');
+  }, [creative, tab]);
   if (!open) return <button ref={trigger} className="guide-trigger" aria-label="Help and AI guide" aria-expanded="false" onClick={() => {
     toggle(true); requestAnimationFrame(() => close.current?.focus({ preventScroll: true }));
   }}><Icon name="guide" />{practice ? 'Resume walkthrough' : 'Help & AI'}</button>;
@@ -176,9 +182,10 @@ export default function Guide(props) {
     <div className="guide-head"><span className="guide-logo"><Icon name="guide" /></span><div><strong>ClearPath guide</strong><small>{display}</small></div>
       <button className="guide-collapse" aria-label={compact ? 'Expand guide' : 'Minimize guide'} onClick={() => setCompact(!compact)}>{compact ? '+' : '−'}</button>
       <button className="guide-close" ref={close} aria-label="Close guide" onClick={() => toggle(false)}><Icon name="close" /></button></div>
-    <div className="guide-tabs" role="group" aria-label="Help mode">
+    <div className={'guide-tabs' + (creative ? ' has-review' : '')} role="group" aria-label="Help mode">
       <button aria-pressed={tab === 'guide'} onClick={() => setTab('guide')}><Icon name="guide" />Walkthrough</button>
-      <button aria-pressed={tab === 'ask'} onClick={() => setTab('ask')}><Icon name="sparkle" />Ask AI</button>
+      <button aria-pressed={tab === 'ask'} onClick={() => setTab('ask')}><Icon name="chat" />{creative ? 'Help' : 'Ask AI'}</button>
+      {creative && <button aria-pressed={tab === 'review'} onClick={() => setTab('review')}><Icon name="sparkle" />Ask AI</button>}
     </div>
     <div className="guide-body" hidden={tab !== 'guide'}>
       <div className="guide-scroll" ref={scroll}>
@@ -202,6 +209,9 @@ export default function Guide(props) {
           finished ? <button onClick={() => toggle(false)}>Finish guide<Icon name="check" /></button> :
           <button disabled={missing} onClick={() => reveal(target(selector), true)}><Icon name="locate" />Show me</button>}</div>
     </div>
+    {creative && <div hidden={tab !== 'review'} className="guide-assistant">
+      <CreativeReview key={[screen, item?.id, item?.revision, workspace.teamRevision].join(':')} item={item} screen={screen} visible={tab === 'review'} />
+    </div>}
     <div hidden={tab !== 'ask'} className="guide-assistant">
       <Chat key={page} context={context} current={active} show={show} />
     </div>

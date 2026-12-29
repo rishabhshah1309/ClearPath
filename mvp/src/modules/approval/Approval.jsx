@@ -1,6 +1,6 @@
 import { Assignment } from '../assignment/Assignment.jsx';
 import { useState } from 'react';
-import { Back, Button, CommandForm, Copy, Field, Icon, Intro, Notice, Panel, Proof, Refresh, Status, Term, useWorkspaceUi } from '../../ui.jsx';
+import { Back, Button, ReviewButton, CommandForm, Copy, Field, Icon, Intro, Notice, Panel, Proof, Refresh, Status, Term, useWorkspaceUi } from '../../ui.jsx';
 import { activeHold, canVerify, day, download, isReviewWork, latest, openFindings, openFollowup,
   reviewTarget, roleNames, statusInfo, timestamp } from '../../shared.js';
 import { FeedbackForm, RequestedChanges } from '../feedback/Feedback.jsx';
@@ -51,6 +51,7 @@ export default function Submission({ item, role, go, handoff }) {
 
   return <><Back onClick={() => go('queue')}>{queue}</Back>
     <Intro kicker={item.reference + ' / SUBMISSION'} title={item.title} detail={item.product + ' · ' + (item.partner || item.channel) + ' · Version ' + version.number}>
+      <ReviewButton />
       {version.number > 1 && <Button data-guide="compare" glyph="compare" variant="secondary" onClick={() => go('compare', item.id)}>Compare versions</Button>}
       {(mine || (!marketing && !item.reviewer && !item.authors.includes(me.id))) && ['submitted', 'resubmitted'].includes(item.status) && <Button data-guide="claim" glyph="shield" onClick={() => run('claim')}>Start review</Button>}
       {reviewing && <><Button data-guide="request" glyph="chat" variant="secondary" onClick={() => openForm('feedback')}>Request changes</Button>

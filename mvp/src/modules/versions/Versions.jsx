@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Back, Button, CommandForm, Field, Intro, Panel, Proof, ProofField, Term } from '../../ui.jsx';
+import { Back, Button, ReviewButton, CommandForm, Field, Intro, Panel, Proof, ProofField, Term } from '../../ui.jsx';
 import { fill, latest, sampleProof, sampleRevision } from '../../shared.js';
 import { RequestedChanges } from '../feedback/Feedback.jsx';
 import { Preflight } from '../preflight/Preflight.jsx';
@@ -14,6 +14,7 @@ export function Revise({ item, go, guided }) {
   }
   return <><Back onClick={() => go('detail', item.id)}>Submission</Back>
     <Intro title="Revise submission" detail={item.title}>
+      <ReviewButton />
       {guided && <Button data-guide="sample" glyph="copy" variant="secondary" onClick={sample}>Use sample revision</Button>}</Intro>
     <div className="detail-grid"><Panel title={'Version ' + (version.number + 1)}><div ref={formSlot}>
       <CommandForm item={item} action="revise" label={'Resubmit version ' + (version.number + 1)}>

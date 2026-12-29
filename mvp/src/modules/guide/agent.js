@@ -107,7 +107,7 @@ export function explain(topic, context, current) {
       if (item.authors.includes(me.id) || (item.reviewer && item.reviewer !== me.id)) return ask('An independent, assigned reviewer must start this review. Ask a lead about reassignment.', '.assignment');
       return ask('Choose Start review. Check the submitted copy and offer evidence, then address each open finding.', mark('claim'));
     case 'next': return next();
-    case 'privacy': return ask('I explain the workflow and highlight controls. Questions stay in this browser tab. I cannot approve, submit, change access, pause an external ad or give legal advice.');
+    case 'privacy': return ask('I explain the workflow and highlight controls. Workflow questions stay in this tab. Creative review sends authorized content to OpenAI when you request it. I cannot approve, submit, change access, pause an external ad or give legal advice.');
     case 'practice': return ask('Start walkthrough on the demo page creates a new practice workspace with both roles. Try the sample creative and follow the highlighted steps. Practice data expires after seven days.', mark('practice'));
     case 'import': return ask((has('import') ? 'Open Import reviews.' : 'A Marketing member with import permission can open Import reviews.') +
       ' Upload XLSX or UTF-8 CSV, up to 250 rows and 2 MB. Match the header and required columns, then select valid rows. Duplicate IDs or matching creatives are skipped. Historical approvals require a fresh review.',

@@ -11,7 +11,7 @@ from urllib.parse import parse_qs
 from uuid import uuid4
 
 from clearpath import index
-from clearpath.modules import imports, team
+from clearpath.modules import ai_review, imports, team
 from clearpath.common import AppError, read_text, require_role, timestamp, utc_now
 from clearpath.modules.intake import draft_preflight
 from clearpath.storage import encode_json, unpack_directory
@@ -69,7 +69,9 @@ def request_data(environ):
         raise AppError(400, "Request must be a JSON object.") from None
     if not isinstance(data, dict):
         raise AppError(400, "Request must be a JSON object.")
-    if len(raw) > 16000 and data.get("action") not in ("attach_proof", "preview_import", "import_reviews"):
+    if data.get("action") == "ai_review" and len(raw) > 48000:
+        raise AppError(413, "AI request is too large.")
+    if len(raw) > 16000 and data.get("action") not in ("attach_proof", "preview_import", "import_reviews", "ai_review"):
         raise AppError(413, "Request is too large.")
     return data
 
@@ -148,6 +150,9 @@ class WorkspaceService:
         action = command.get("action")
         if action == "create":
             return self.create(command, now), 201
+        if action == "ai_review":
+            store, workspace, user = self.read_session(environ, now)
+            return ai_review.review(store, self.stores["demo"], workspace, user, command, now), 200
         if action in ("preflight", "attach_proof", "preview_import", "template"):
             store, workspace, user = self.read_session(environ, now)
             role = user["role"]

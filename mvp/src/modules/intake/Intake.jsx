@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ActionRow, Back, Button, Field, Intro, Panel, ProofField, useWorkspaceUi } from '../../ui.jsx';
+import { ActionRow, Back, Button, ReviewButton, Field, Intro, Panel, ProofField, useWorkspaceUi } from '../../ui.jsx';
 import { fill, sampleCopy, sampleEvidence, sampleProof, textFields } from '../../shared.js';
 import { Findings } from '../preflight/Preflight.jsx';
 
@@ -42,6 +42,7 @@ export default function Intake({ back, demo }) {
   }
 
   return <><Back onClick={back}>My submissions</Back><Intro title="New submission" detail="Send the creative, launch details, and evidence needed for review.">
+      <ReviewButton />
     {demo && workspace.me.products.includes('Personal loan') && <Button data-guide="sample" glyph="copy" variant="secondary" onClick={sample}>Use sample creative</Button>}</Intro>
     <form ref={formRef} className="form-stack" onSubmit={submit} onInput={() => setFindings(null)}>
       <Panel title="Submission details"><div className="fields">

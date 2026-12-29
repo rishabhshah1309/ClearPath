@@ -14,11 +14,23 @@ Name the workspace and its two leads, then save their private access links separ
 
 ## Interactive walkthrough and on-device help
 
-Choose **Start walkthrough → New submission → Use sample creative**. Run preflight, submit and use **Open in Compliance** in the same tab. Try asking **Why is approval blocked?** in **Ask AI**. Use **Show me** to locate the finding. Request a change, revise in Marketing and approve the corrected version in Compliance. Open the placement record, simulate a discrepancy and follow the hold through independent verification and release. Return to the submission for **Download record**.
+Choose **Start walkthrough → New submission → Use sample creative**. Run preflight, submit and use **Open in Compliance** in the same tab. Try asking **Why is approval blocked?** in **Help**. Use **Show me** to locate the finding. Request a change, revise in Marketing and approve the corrected version in Compliance. Open the placement record, simulate a discrepancy and follow the hold through independent verification and release. Return to the submission for **Download record**.
 
 **Help & AI** opens on any page. The walkthrough highlights real controls. **Next step** previews guidance without acting. Progress follows the saved review state and visible form. Closing the panel pauses guidance. The tab keeps the open or paused preference for each workspace. Questions clear on closing or moving to another review context.
 
-The [guide module](src/modules/guide) uses a small local nearest-neighbor classifier trained on example questions. When an on-device browser language model is already available it can classify ambiguous questions. Only a known topic is accepted. Answers come from workflow instructions and current role, permissions, version, findings and placement status. This assistant has limited topic coverage and can misunderstand questions. It cannot change records, give legal advice or inspect proof images. No question, screenshot or creative is sent to an AI provider. Ordinary submissions and uploads still go to the ClearPath API.
+### Ask AI about a creative
+
+1. Open **New submission → Use sample creative → AI review** in a demo workspace. Choose **Review creative** to inspect the draft. Questions and suggestions do not submit anything.
+2. After submission, open the same record in Compliance. Choose **AI review** and optionally select **Include proof** for the saved version’s PDF, PNG or JPEG. Ask “Does the proof match the payment claim? What should I ask Marketing to change?”
+3. Check the cited wording, supporting terms and reference links. **Copy suggestion** copies a draft for a person to edit. Use the existing request, revision and approval controls to record the decision. The model has no tools, write access or approval authority.
+
+**Help** for navigation still uses the [local classifier](src/modules/guide/agent.js). The [creative assistant](src/modules/ai-review/CreativeReview.jsx) sends requests to the [Python service](clearpath/modules/ai_review.py) only on explicit action. Configure the server-only secret `OPENAI_API_KEY` in Vercel and deploy. Without it, creative analysis reports unavailability and the existing preflight and workflow controls remain available.
+
+The server authenticates the workspace and enforces product scope. Saved reviews use the latest version, with a revision check. Marketing drafts send text only. The OpenAI Responses API receives the question, one bounded previous exchange, product, channel, status, version, copy, offer evidence and open check titles. Opting into proof review also sends the saved file. Use only authorized, redacted inputs. ClearPath requests `store: false` and does not persist AI answers in the review history. [OpenAI provider retention policies](https://developers.openai.com/api/docs/guides/your-data) still apply.
+
+The model is GPT-5.4 mini. Structured results are validated, quoted copy is checked against the original and reference URLs come from a fixed server list. Proof transcriptions, interpretations and edits can be wrong. Compare them against the original before use. No model output is executed. Suggestions do not replace human review.
+
+A private daily usage counter shared across demo and live deployments limits each workspace to 4 requests per minute and 16 per UTC day, with 100 per UTC day across the site. Attempts count even on provider errors. PDF input is checked against a 12,000-token request limit. Generated output is capped at 1,450 tokens. These limits constrain usage and do not guarantee a dollar ceiling. Run `npm test` to test access control, request and output validation, budgets and failures without API charges.
 
 The walkthrough uses the [Scribe Guide Me](https://support.scribehow.com/articles/2872363521-how-to-launch-guide-me-for-interactive-walkthroughs) and [Sidekick](https://support.scribehow.com/articles/8006769210-using-scribe-sidekick) interaction patterns. [OpenScribe](https://github.com/sammargolis/OpenScribe) is a medical transcription project. ClearPath uses its own guidance logic and interface, with no recording or transcription dependency.
 
@@ -105,7 +117,7 @@ This is a bounded-workload design. The directory is still read for authorization
 
 PromptArmor’s public product focuses on AI risk intelligence. Its security and vendor-risk users evaluate AI capabilities, data handling, model provenance, and permissions, then track changes over time. PromptArmor describes pushing that intelligence into existing tools. Its transparency product also packages evidence for customers reviewing an AI system.
 
-The product pattern that translates to ClearPath is to gather evidence up front, surface the risk signal in context, preserve the decision, and check the asset after it goes live. The reviewed asset and decision criteria differ. ClearPath reviews consumer-finance creative against advertising policy and offer evidence. A security team could use PromptArmor to assess an AI provider or connector if ClearPath adopted one for review. This MVP uses deterministic checks and a human decision.
+The product pattern that translates to ClearPath is to gather evidence up front, surface the risk signal in context, preserve the decision, and check the asset after it goes live. The reviewed asset and decision criteria differ. ClearPath reviews consumer-finance creative against advertising policy and offer evidence. A security team could use PromptArmor to assess an AI provider or connector if ClearPath adopted one for review. ClearPath combines deterministic checks, optional AI advice and a human decision.
 
 - [PromptArmor AI risk intelligence](https://www.promptarmor.com/)
 - [PromptArmor AI transparency](https://www.promptarmor.com/transparency)

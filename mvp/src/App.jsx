@@ -58,6 +58,7 @@ export default function App() {
   const uploads = useRef(new WeakMap());
   const timer = useRef();
   const main = useRef();
+  const guideRef = useRef();
   const dialog = useRef();
 
   function go(screen, id = null) {
@@ -306,7 +307,7 @@ export default function App() {
     <Queue {...listProps} />
   </>;
 
-  return <WorkspaceUi.Provider value={{ workspace, workspaceId, api, busy, refresh, flash, openProof, preflight, mutate }}>
+  return <WorkspaceUi.Provider value={{ workspace, workspaceId, api, busy, refresh, flash, openProof, preflight, mutate, openReview: () => guideRef.current?.review() }}>
     <header id="top"><div className="brand-area"><button className="brand brand-button" type="button" onClick={() => role ? go('queue') : location.assign('/')}>
       <span className="brand-mark"><Icon name="shield" /></span>ClearPath<span className="brand-light"> Financial</span></button>
       <span className="brand-separator" /><span className="brand-context">Marketing Compliance</span></div>
@@ -319,7 +320,7 @@ export default function App() {
       {role && <Sidebar me={workspace.me} {...{ screen, role, go, leave, mode, workspaceId }} workspace={workspace.name} />}
       <main id="main" ref={main} tabIndex={-1}>{content}</main>
     </div>
-    {!loading && <Guide key={workspaceId || 'launcher'} {...{ workspace, workspaceId, item, screen, mode, guided, busy }}
+    {!loading && <Guide ref={guideRef} key={workspaceId || 'launcher'} {...{ workspace, workspaceId, item, screen, mode, guided, busy }}
       access={entry.role} linksReady={Boolean(links)} />}
     <div className="toast"  role="status" hidden={!toast}>{toast}</div>
     <dialog id="proof-viewer" ref={dialog} aria-labelledby="proof-title" onClose={() => setProof(null)}>{proof &&

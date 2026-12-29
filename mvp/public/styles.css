@@ -486,3 +486,29 @@ td:first-child { min-width: 205px; }
   #root:has(.guide-panel) { padding-bottom:min(46dvh,430px); }
   #root:has(.guide-panel) .toast { bottom:48dvh; }
 }
+
+/* Creative analysis stays separate from the workflow guide and approval actions. */
+.guide-tabs.has-review button { font-size:.8rem; flex:1 0 auto; padding-inline:6px; gap:4px; }
+.guide-tabs.has-review svg { width:15px; }
+.ai-review .chat-thread { overflow-wrap:anywhere; }
+.ai-review .chat-bottom { padding:12px 14px; }
+.ai-review small, .ai-review .ai-issue b { display:block; font-size:.77rem; color:var(--muted); line-height:1.45; }
+.ai-review .ai-turn > small:first-of-type { margin-top:12px; }
+.ai-review .ai-intro,.ai-issue,.ai-rewrite { padding:14px; border-radius:10px; border:1px solid var(--line); margin:14px 0; font-size:.92rem; }
+.ai-intro { background:var(--rail); }
+.ai-review .ai-issue p,.ai-review .ai-intro p,.ai-review .ai-rewrite p { font-size:.86rem; margin:6px 0 10px; }
+.ai-review .ai-issue small { margin-top:6px; }
+.ai-review .ai-issue blockquote { background:#fcf3df; border-left:3px solid #b96518; padding:7px 10px; margin:5px 0 10px; font-size:.88rem; }
+.ai-review .ai-rewrite { background:var(--blue-tint); border-color:var(--checked-line); color:var(--blue-dark); }
+.ai-review .ai-rewrite p { white-space:pre-wrap; }
+.ai-review .ai-proof { font-size:.8rem; margin-bottom:10px; overflow-wrap:anywhere; }
+.ai-review .ai-proof input { flex-shrink:0; }
+.ai-review .ai-pending { color:var(--blue); font-size:.86rem; }
+.ai-review .ai-error { padding:12px; color:#8f3920; background:#fff1ea; border-radius:8px; }
+.ai-review .chat-prompts button:first-child { color:white; background:var(--blue); border-color:var(--blue); }
+.ai-review .chat-prompts button:first-child:hover:not(:disabled) { background:var(--blue-dark); }
+@media (max-width:920px) {
+  .guide-panel:has(.ai-review:not([hidden])):has(.has-review button:last-child[aria-pressed=true]):not(.is-compact) { height:min(66dvh,580px); }
+  .ai-review .chat-bottom { padding:6px 12px; }
+  .ai-review .ai-proof { margin-bottom:5px; }
+}
