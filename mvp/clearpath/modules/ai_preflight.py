@@ -149,6 +149,11 @@ def cite(store, workspace, user, command, item, now):
     issues = [finding for finding in report.get("findings", []) if finding["id"] in selected]
     if len(issues) != len(selected) or command.get("findingId") or command.get("quote"):
         raise AppError(422, "Only cite AI findings from this version.")
+    if not ticket:
+        for issue in issues:
+            version.setdefault("aiDispositions", {})[issue["id"]] = dict(
+                issueId=issue["id"], outcome="requested", actor=user["name"], actorId=user["id"],
+                note=item["changes"][-1]["note"], at=timestamp(now))
     item["changes"][-1].update(aiFindings=issues, aiModel=report["model"], aiAt=report["at"],
                                aiOrigin="assistant" if ticket else "preflight",
                                requestedBy=user["name"], proofName=(version.get("proof") or {}).get("name"))

@@ -11,7 +11,7 @@ from urllib.parse import parse_qs
 from uuid import uuid4
 
 from clearpath import index
-from clearpath.modules import ai_preflight, ai_review, imports, revision_comparison, team
+from clearpath.modules import ai_preflight, ai_review, imports, revision_comparison, team, lifecycle, notifications, bulk
 from clearpath.common import AppError, read_text, require_role, timestamp, utc_now
 from clearpath.storage import encode_json, unpack_directory
 from clearpath.workflow import apply, build_sample
@@ -126,7 +126,7 @@ class WorkspaceService:
             query = {k: v[0] for k, v in parse_qs(environ.get("QUERY_STRING", "")).items()}
             proof_id = query.get("proof")
             if not proof_id:
-                if query.get("since") == str(workspace["generation"]):
+                if query.get("since") == str(workspace["generation"]) and query.get("day", lifecycle.today(now)) == lifecycle.today(now):
                     return {"unchanged": True}, 200
                 unpack_directory(workspace)
                 record = index.load(store, workspace, user, query["review"]) if query.get("review") else None
@@ -199,6 +199,8 @@ class WorkspaceService:
         team.ensure_team(workspace, {"marketing": command.get("marketer"), "compliance": command.get("reviewer")})
         if workspace["members"][0]["name"].casefold() == workspace["members"][1]["name"].casefold():
             raise AppError(422, "Choose two distinct names for Marketing and Compliance.")
+        for row in workspace["submissions"]:
+            notifications.emit(workspace, row, "submit" if row["status"] != "approved" else "approve", row["updatedAt"])
         workspace["generation"] = 1
         self.stores[mode].create(identifier, workspace)
         prefix = "live." if mode == "live" else ""
@@ -242,7 +244,14 @@ class WorkspaceService:
                     raise AppError(422, "This creative proof is unavailable. Choose the file again.")
             proof = proof_metadata(uploaded) if uploaded else None
             selected, extra = None, {}
-            if action in team.ACTIONS:
+            if action == "acknowledge":
+                rows = [r for r in workspace["submissions"] if r["product"] in user["products"]]
+                for row in rows:
+                    lifecycle.expire(row, now)
+                notifications.acknowledge(workspace, user, rows, lifecycle.today(now), command)
+            elif action == "bulk":
+                bulk.execute(store, workspace, user, command, now)
+            elif action in team.ACTIONS:
                 extra = team.configure(workspace, user, command, timestamp(now))
             elif action == "import_reviews":
                 extra["imported"] = imports.process(workspace, user, command, now, commit=True)
@@ -257,6 +266,10 @@ class WorkspaceService:
                     ai_preflight.cite(store, workspace, user, command, selected, now)
                 if action == "submit":
                     selected["fingerprint"] = imports.fingerprint(command)
+                notifications.emit(workspace, selected, action, timestamp(now))
+            if action == "import_reviews":
+                for row in workspace["submissions"][:extra["imported"]]:
+                    notifications.emit(workspace, row, "submit", timestamp(now))
             if uploaded and not retained:
                 store.retain_proof(identifier, uploaded)
                 retained = True

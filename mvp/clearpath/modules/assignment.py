@@ -16,7 +16,7 @@ def current(workspace, item):
 
 
 def workload(workspace):
-    return Counter(current(workspace, i) for i in workspace["submissions"] if i["status"] != "approved"
+    return Counter(current(workspace, i) for i in workspace["submissions"] if i["status"] not in ("approved","expired","rejected","withdrawn")
                    or any(not c["closedAt"] for c in i.get("placement", {}).get("followups", [])))
 
 
@@ -42,8 +42,6 @@ def assign(workspace, item, actor, command, at):
         raise AppError(422, "Choose an eligible reviewer who did not supply this creative.")
     if target == owner:
         raise AppError(409, "This assignment is already current.")
-    if item["status"] == "approved" and item["channel"] != "Affiliate":
-        raise AppError(409, "The review is complete.")
     item["reviewer"] = target
     label = "Assigned to " + user["name"] if user else "Reviewer unassigned"
     append_event(item, label, "compliance", item["versions"][-1]["number"], at,
@@ -56,7 +54,7 @@ def authorize(workspace, item, actor, action):
     owner = current(workspace, item)
     if not eligible(actor, item) or (owner != actor["id"] and (owner or action != "claim")):
         raise AppError(403, "Only the assigned independent reviewer can take this action.")
-    if action == "approve":
+    if action in ("approve", "reject", "reopen"):
         require(actor, "approve")
     if action == "release_hold":
         require(actor, "release")

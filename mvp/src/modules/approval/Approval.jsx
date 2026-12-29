@@ -1,3 +1,4 @@
+import {Lifecycle,DecisionHistory} from '../lifecycle/Lifecycle.jsx';
 import RevisionReview, { DecisionReminder } from '../revision-comparison/RevisionReview.jsx';
 import { Assignment } from '../assignment/Assignment.jsx';
 import { useState } from 'react';
@@ -8,14 +9,18 @@ import { FeedbackForm, RequestedChanges } from '../feedback/Feedback.jsx';
 import { Preflight } from '../preflight/Preflight.jsx';
 
 function Record({ item, go }) {
-  if (!item.decision) return null;
+  if (!item.decision && !item.closure) return null;
   function exportRecord() {
     const data = { schema: 'clearpath-review-record/v1', submission: item };
     const file = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     download(URL.createObjectURL(file), item.reference + '-review-record.json');
   }
-  return <Panel title="Approval record"><Notice tone="clear"><strong>Version {item.decision.version} approved</strong>
-    <p>{item.decision.rationale}</p><small>{item.decision.actor || 'Compliance'} · {timestamp(item.decision.at)}</small></Notice>
+  const expired=item.status==='expired';
+  return <Panel title="Decision record">{item.closure ? <Notice><strong>{statusInfo[item.status][0]} · Version {item.closure.version}</strong>
+    <p>{item.closure.rationale}</p><small>{item.closure.actor} · {timestamp(item.closure.at)}</small></Notice> :
+    <Notice tone={expired?'warn':'clear'}><strong>{expired?'Approval expired · Pause distribution':'Version '+item.decision.version+' approved'}</strong>
+    {item.decision.validThrough && <p>Valid through {item.decision.validThrough} Pacific time</p>}
+    <p>{item.decision.rationale}</p><small>{item.decision.actor || 'Compliance'} · {timestamp(item.decision.at)}</small></Notice>}
     {activeHold(openFollowup(item)) && <p className="overdue">Affiliate placement on hold. Check the placement record before sharing this creative with the partner.</p>}
     <div className="form-actions"><Button data-guide="audit" glyph="download" variant="secondary" onClick={exportRecord}>Download record</Button>
       {canVerify(item) && <Button data-guide="placement" glyph="link" variant="secondary" onClick={() => go('placement', item.id)}>Open placement record</Button>}</div></Panel>;
@@ -23,11 +28,13 @@ function Record({ item, go }) {
 function Activity({ item }) {
   return <Panel title="Activity"><ol className="activity">{item.activity.slice().reverse().map((event, index) =>
     <li key={item.activity.length - index}><strong>{event.type} · v{event.version}</strong><span>{event.actor || roleNames[event.role]}{event.assignedTo && ' → ' + event.assignedTo} · {timestamp(event.at)}</span>
+      {event.note && <span className="activity-note">{event.note}</span>}
       {event.disposition && <span className="activity-note">{event.disposition.note}</span>}</li>)}</ol></Panel>;
 }
 function ApproveForm({ item, version }) {
   const label = 'Approve version ' + version.number;
   return <Panel title={label}><CommandForm item={item} action="approve" label={label} glyph="check">
+    <Field label="Approval valid through (optional, Pacific time)" type="date" min={item.launch} name="validThrough"/>
     <DecisionReminder version={version} />
     <Field label="Approval rationale" name="note" required rows={3} autoFocus />
     <label className="check-field"><input name="confirmed" type="checkbox" required />I reviewed version {version.number}, its evidence, and its intended placement.</label>
@@ -42,6 +49,7 @@ export default function Submission({ item, role, go, handoff }) {
   const mine = !marketing && me.id === item.reviewer;
   const reviewing = mine && item.status === 'in_review';
   const open = openFindings(version);
+  const pendingAI=version.aiPreflight?.findings.filter(f=>!['verified','dismissed'].includes(version.aiDispositions?.[f.id]?.outcome)) || [];
   const queue = marketing ? 'My submissions' : 'Review queue';
 
   function openForm(mode, finding) {
@@ -66,17 +74,19 @@ export default function Submission({ item, role, go, handoff }) {
       {version.number > 1 && <Button data-guide="compare" glyph="compare" variant="secondary" onClick={() => go('compare', item.id)}>Compare versions</Button>}
       {(mine || (!marketing && !item.reviewer && !item.authors.includes(me.id))) && ['submitted', 'resubmitted'].includes(item.status) && <Button data-guide="claim" glyph="shield" onClick={() => run('claim')}>Start review</Button>}
       {reviewing && <><Button data-guide="request" glyph="chat" variant="secondary" onClick={() => openForm('feedback')}>Request changes</Button>
-        {!open.length && me.permissions.includes('approve') && <Button data-guide="approve" glyph="check" onClick={() => openForm('approve')}>Approve</Button>}</>}
+        {!open.length && !pendingAI.length && me.permissions.includes('approve') && <Button data-guide="approve" glyph="check" onClick={() => openForm('approve')}>Approve</Button>}</>}
       {marketing && item.status === 'changes_requested' && <Button data-guide="revise" glyph="arrow" onClick={() => go('revise', item.id)}>Revise submission</Button>}
     </Intro>
     <div className="meta-band"><Status item={item} /><span><Icon name="clock" /> Launch {day(item.launch)}</span>
       {isReviewWork(item) && <span>Review target · {day(reviewTarget(item))}</span>}<span>Next owner · {statusInfo[item.status][2]}</span><Refresh variant="bare" /></div>
     <Assignment key={item.reviewer || 'none'} item={item} />
+    {item.status==='expired' && <Notice>Approval expired on {item.decision.validThrough}. Pause distribution until a new decision is recorded.</Notice>}
     {reviewing && !me.permissions.includes('approve') && <Notice>Request changes or have a lead reassign this review for final approval.</Notice>}
     {version.number > 1 && <RevisionReview key={[item.id, version.number].join(':')} item={item} before={item.versions.at(-2)} after={version}
       followUp={reviewing ? followUp : undefined} />}
     {handoff}
     <div className="detail-grid"><div className="column">
+      <Record item={item} go={go} />
       <Panel title="Submitted creative"><Copy>{version.copy}</Copy><dl className="facts"><Term label="Channel">{item.channel}</Term>
         <Term label="Intended placement">{item.url}</Term><Term label="Supporting evidence">{version.evidence}</Term>
         {version.note && <Term label="Revision summary">{version.note}</Term>}</dl><Proof proof={version.proof} /></Panel>
@@ -88,10 +98,12 @@ export default function Submission({ item, role, go, handoff }) {
         <Term label="Prior reviewer">{item.source.reviewer}</Term>
         <Term label="Decision date">{item.source.decisionDate}</Term>
         <Term label="Notes">{item.source.notes}</Term></dl></Panel>}
-      <RequestedChanges change={item.changes.at(-1)} /><Record item={item} go={go} />
+      <RequestedChanges change={item.changes.at(-1)} /><DecisionHistory item={item} />
+      <Lifecycle item={item} reviewing={reviewing} mine={mine} />
     </div><div className="column">
       {reviewing && form?.mode === 'approve' && !open.length && <ApproveForm item={item} version={version} />}
       {reviewing && form && <FeedbackForm key={form.mode + (form.finding?.id || form.followUp?.title || '')} item={item} {...form} />}
+      {reviewing && pendingAI.length>0 && <Notice><strong>Approval paused · {pendingAI.length} AI {pendingAI.length===1?'finding':'findings'}</strong><p>Choose Review finding to record evidence or dismiss a suggestion. Request a revision for unresolved risks.</p></Notice>}
       {reviewing && open.length > 0 && <Notice><strong>Approval paused</strong><p>Resolve the open rule checks or request a revision from Marketing.</p></Notice>}
       <Preflight version={version} item={item} {...(reviewing ? {
         onResolve: finding => openForm('disposition', finding), onRequest: finding => openForm('feedback', finding),

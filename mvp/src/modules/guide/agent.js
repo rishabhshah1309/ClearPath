@@ -130,10 +130,12 @@ export function explain(topic, context, current) {
         screen === 'intake' ? ui.scanned ? '#draft-findings' : '[data-preview]' : '.finding-count');
     }
     case 'approve': {
+      if (item?.closure || item?.status==='expired') return ask('This review is closed. An assigned independent approver may reopen it after any placement case closes.',mark('audit'));
       if (item?.decision) return ask('Version ' + item.decision.version + ' was approved.' +
         (record ? ' A placement hold requires separate verification and release.' : ''), mark('audit'));
       if (!item) return ask('Open a submission to check blockers. Approval requires an assigned Compliance reviewer with approval rights, no open findings, a rationale and confirmation.', '.record-link');
       const reasons = [];
+      if(version.aiPreflight?.findings?.some(f=>!['verified','dismissed'].includes(version.aiDispositions?.[f.id]?.outcome))) reasons.push('Review the open AI suggestions. Verify with evidence, dismiss with a reason or request a revision.');
       if (marketing) reasons.push('Only Compliance can approve.');
       else if (item.reviewer !== me.id) reasons.push(owner ? 'The assigned reviewer is ' + owner.name + '.' : 'An independent reviewer must take this case.');
       if (!marketing && !has('approve')) reasons.push('Your account lacks approval permission.');

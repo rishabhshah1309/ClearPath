@@ -1,3 +1,4 @@
+import AIDisposition from '../ai-dispositions/AIDisposition.jsx';
 import { useState } from 'react';
 import { Button, CommandForm, Field } from '../../ui.jsx';
 
@@ -35,6 +36,7 @@ export function AIList({ report, item, actionable, ticket }) {
       <Citation issue={issue} proofName={report.includedProof && item?.versions.at(-1)?.proof?.name} />
       <p>{issue.why}</p><b>Suggested fix</b><p>{issue.fix}</p>
       {issue.url && <a className="source" href={issue.url} target="_blank" rel="noopener noreferrer">{issue.label} ↗</a>}
+      {item && !ticket && report === item.versions.at(-1).aiPreflight && <AIDisposition item={item} issue={issue} actionable={actionable} />}
       {actionable && !selected && <Button variant="secondary" glyph="chat" data-guide={ticket ? undefined : 'ai-change'}
         onClick={() => setSelected([issue])}>Request revision</Button>}
     </section>)}

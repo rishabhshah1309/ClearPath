@@ -98,12 +98,14 @@ def release(item, approved, command, at, case, stage):
 
 
 def handle(item, current, command, at):
-    if item["channel"] != "Affiliate" or item["status"] != "approved" or not item["decision"]:
+    if item["channel"] != "Affiliate" or item["status"] not in ("approved", "expired") or not item["decision"]:
         raise AppError(409, "Choose an approved affiliate submission.")
     approved = next(version for version in item["versions"] if version["number"] == item["decision"]["version"])
     placement = item.setdefault("placement", {"observations": [], "followups": []})
     case = next((entry for entry in placement["followups"] if not entry.get("closedAt")), None)
     action = command["action"]
+    if item["status"] == "expired" and (not case or action == "observe_placement"):
+        raise AppError(409, "Approval expired. Only an existing case can be completed.")
     if action == "observe_placement":
         observe(item, approved, command, at, case)
         return

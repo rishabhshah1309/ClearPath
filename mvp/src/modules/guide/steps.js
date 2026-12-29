@@ -102,6 +102,8 @@ export function plan(ctx) {
     marketing && !(practice && !ws.total) && newDraft,
     me.permissions.includes('import') && link('imports', 'Import a tracker', 'Bring in previous Excel or CSV reviews. You can validate them before committing any rows.'),
     me.permissions.includes('manage') && link('team', 'Manage the team', 'Set product access, decision rights and reviewer availability.'));
+  if (screen === 'analytics') return task('Review analytics', step('.op-cards','Compare outcomes','Change the reporting period to compare decisions, approval speed and first-pass rates.'), step('.op-grid','Locate bottlenecks','Compare current workload with reviews waiting for edits.'));
+  if (screen === 'notifications') return task('Notifications', step('.panel','Review your inbox','Filter for escalations, open a submission or mark updates as read.'));
   if (screen === 'imports') return task('Import reviews',
     !ui.mapped && demo && link('workbook', 'Try a sample tracker', 'Load a workbook with valid, incomplete and duplicate rows. Nothing is saved yet.'),
     !ui.mapped && step('input[type=file]', 'Select a tracker', 'Use an XLSX or UTF-8 CSV with up to 250 rows and 2 MB. Use values instead of formulas.'),
@@ -138,6 +140,7 @@ export function plan(ctx) {
   const open = openFindings(version);
   const checkRevision = version.number > 1 && comparison;
   const mine = me.id === item.reviewer;
+  if (item.closure || item.status==='expired') return task('Closed review', step('.activity','Check the decision','Review the reason and history. The assigned approver can reopen the review after outstanding placement cases close.'),audit);
   if (item.decision) {
     const record = openFollowup(item);
     if (record && record.owner !== role) return task('Placement handoff', pass, placement);
@@ -154,6 +157,9 @@ export function plan(ctx) {
   if (ui.command === 'request_changes') return task('Request changes',
     note('Describe the fix', guided ? 'Ask Marketing to remove the unsupported monthly payment or substantiate it with the complete offer terms.' : 'Identify the problem and the concrete change or evidence you need.'),
     submit('Send the request', 'Send to Marketing to preserve the cited version and route the next action back to the author.'));
+  if (ui.command === 'ai_disposition') return task('Assess a suggestion',
+    step('[name=outcome]', 'Choose a disposition', 'Accept issues that need correction, verify evidence or dismiss an inapplicable suggestion.'),
+    note('Explain the outcome', 'Record the evidence or reason for this finding.'), submit('Save your assessment','The decision applies only to the current version.'));
   if (ui.command === 'finding_disposition') return task('Address a finding',
     step('[name=outcome]', 'Choose the outcome', 'Only verify a claim when the evidence supports it. Explain why the check does not apply if that is your conclusion.'),
     note('Cite your evidence', 'Explain the basis for this finding decision.'), submit('Save the disposition', 'Other findings may still need attention before approval.'));
@@ -163,6 +169,8 @@ export function plan(ctx) {
     submit('Record approval', 'Choose Approve version ' + version.number + ' only if ready. ClearPath keeps an audit record of this decision.'));
   const ai = version.aiPreflight?.findings?.length ? link('ai-change', 'Review an AI suggestion',
     'Check the excerpt against the actual file or copy. Choose Request revision to edit a suggested fix, then send it to Marketing.') : null;
+  if(!open.length && version.aiPreflight?.findings?.some(f=>!['verified','dismissed'].includes(version.aiDispositions?.[f.id]?.outcome)))
+    return task('Review AI findings',checkRevision,link('ai-disposition','Record a disposition','Verify or dismiss each suggestion with evidence. Accept any issue that still needs a fix and request changes.'),ai);
   return open.length ? task('Resolve the findings', checkRevision, findings,
     link('finding-change', 'Request a change', guided ? 'Select Request change on the payment finding to carry the cited excerpt into the feedback form.' : 'Select Request change on the relevant finding to ask Marketing for a correction.'),
     ai, link('disposition', 'Or document evidence', 'If a flag is resolved with evidence or does not apply, choose Address finding and document why.'))

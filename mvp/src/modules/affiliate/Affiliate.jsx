@@ -15,7 +15,7 @@ export function Placements({ items, go, ...pager }) {
         : item.placement?.observations.length ? ['Verified', 'teal'] : ['Awaiting check', 'blue'];
       return <div className="placement-row" key={item.id}><div><button className="record-link" type="button"
         onClick={() => go('placement', item.id)}>{item.title}<Icon name="arrow" /></button>
-        <small>{item.reference} · {item.partner} · Approved v{item.decision.version}</small>
+        <small>{item.reference} · {item.partner} · {item.status==='expired'?'Expired':'Approved'} v{item.decision.version}</small>
         {active && <small>{active.reference} · {caseStages[caseStage(active)].join(' · ')}</small>}</div>
         <Badge color={color}>{label}</Badge></div>;
     })}</div> : <p>Approved affiliate creative will appear here for verification.</p>}<Pages {...pager} /></Panel></>;
@@ -106,7 +106,7 @@ function CaseActions({ item, record, role, guided }) {
     <p>The submitted correction and the observed placement match the approved version.</p>
     <CommandForm item={item} action="release_hold" label="Release placement hold" glyph="check"><CaseFields record={record} correction={correction} />
       <Field label="Release rationale" name="note" rows={3} required limit={800} /></CommandForm>
-    <Button variant="bare" glyph="link" onClick={() => setAnother(true)}>Record another observation</Button></Panel>;
+    {item.status!=='expired' && <Button variant="bare" glyph="link" onClick={() => setAnother(true)}>Record another observation</Button>}</Panel>;
   const nextAction = {
     awaiting_hold: 'Compliance will decide whether to place the affiliate placement on hold.',
     awaiting_correction: 'Marketing is coordinating the correction with the affiliate.',
@@ -137,6 +137,7 @@ export function Placement({ item, role, go, guided }) {
   return <><Back onClick={() => go('placements')}>Affiliate placements</Back>
     <Intro kicker={item.reference + ' / AFFILIATE VERIFICATION'} title="Verify affiliate placement" detail={item.title + ' · ' + item.partner}>
       <Button data-guide="submission" glyph="file" variant="secondary" onClick={() => go('detail', item.id)}>Open submission</Button><Refresh /></Intro>
+    {item.status==='expired' && <Notice>Approval expired. Complete the open case and keep distribution paused until a fresh approval.</Notice>}
     <CaseSummary item={item} record={record} />
     {record && !record.closedAt && record.owner !== role && <Handoff mode={workspace.mode} role={role}
       workspaceId={workspaceId} recordId={item.id} flash={flash} />}

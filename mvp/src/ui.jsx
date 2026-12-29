@@ -2,6 +2,8 @@ import { createContext, useContext, useState } from 'react';
 import { statusInfo, textFields } from './shared.js';
 
 const paths = {
+  bell: 'M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3zM10 20a2.5 2.5 0 0 0 4 0',
+  chart: 'M3 3v18h18M8 16v-5m5 5V5m5 11V8',
   guide: 'M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM14 3v18M7 8h4m-4 4h3',
   sparkle: 'M10 3c0 6 2 9 8 9-6 0-8 3-8 9 0-6-2-9-8-9 6 0 8-3 8-9ZM19 2v6m-3-3h6',
   close: 'M5 5l14 14M19 5L5 19',

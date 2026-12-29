@@ -48,6 +48,8 @@ def baseline(item, before):
     for selected, issues in [(True, change.get("aiFindings", [])),
                              (False, before.get("aiPreflight", EMPTY)["findings"])]:
         for f in issues:
+            if not selected and before.get("aiDispositions", {}).get(f.get("id"), {}).get("outcome") in ("dismissed", "verified"):
+                continue
             entry = {"title": f["title"], "quote": f["quote"], "source": f["source"],
                      "detail": f["why"] + " " + f["fix"], "request": change["note"] if selected else ""}
             if entry["source"] == "copy" and not entry["quote"] and before.get("proof"):

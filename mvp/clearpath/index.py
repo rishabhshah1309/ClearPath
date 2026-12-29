@@ -4,7 +4,7 @@ from statistics import mean, median
 from uuid import uuid4
 
 from clearpath.common import AppError
-from clearpath.modules import assignment, team
+from clearpath.modules import assignment, team, analytics, lifecycle, notifications, ai_dispositions
 from clearpath.modules.queue import BUSINESS_ZONE
 
 PAGE_SIZE = 25
@@ -18,7 +18,8 @@ def summary(item):
     if "_batch" in item:
         return item
     result = {k: item.get(k) for k in ("id", "reference", "title", "product", "channel", "partner", "launch",
-              "status", "reviewDue", "revision", "reviewer", "authors", "importKey", "fingerprint")}
+              "status", "priority", "reviewDue", "revision", "reviewer", "authors", "importKey", "fingerprint")}
+    result["analytics"] = analytics.facts(item)
     versions = item["versions"]
     current = versions[-1]
     result["versions"] = [{"number": current["number"], "findings": [
@@ -26,7 +27,7 @@ def summary(item):
         if f["id"] not in current.get("dispositions", {})]}]
     if current.get("aiPreflight"):
         result["versions"][0]["aiPreflight"] = {"state": current["aiPreflight"]["state"],
-                                                "count": len(current["aiPreflight"]["findings"])}
+                                                "count": len(ai_dispositions.pending(current))}
     result["files"] = [v["proof"]["name"] for v in versions if v.get("proof")]
     result["proofIds"] = [v["proof"]["id"] for v in versions if v.get("proof")]
     result["waits"] = [elapsed(versions[c["version"]]["at"], c["at"]) for c in item["changes"]
@@ -35,7 +36,7 @@ def summary(item):
         result["legacyId"] = item["source"]["legacyId"]
         result["legacyStatus"] = item["source"]["status"]
     if item.get("decision"):
-        result["decision"] = {"version": item["decision"]["version"]}
+        result["decision"] = {"version": item["decision"]["version"], "validThrough": item["decision"].get("validThrough")}
         result["elapsed"] = elapsed(item["decision"]["at"], versions[0]["at"])
         result["reviewMs"] = result["elapsed"] - sum(result["waits"])
     if item.get("placement"):
@@ -88,6 +89,8 @@ def public_item(workspace, row):
 def view(workspace, user, now, selected=None, query=None):
     query = query or {}
     rows = [r for r in workspace["submissions"] if r["product"] in user["products"]]
+    for r in rows:
+        lifecycle.expire(r, now)
     summaries = [summary(r) for r in rows]
     loads = assignment.workload({**workspace, "submissions": rows})
     result = {k: workspace[k] for k in ("mode", "expiresAt", "name", "teamRevision", "generation", "demoId") if k in workspace}
@@ -97,6 +100,13 @@ def view(workspace, user, now, selected=None, query=None):
     if "manage" in user["permissions"]:
         result["teamLog"] = workspace["teamLog"][-30:]
     today = now.astimezone(BUSINESS_ZONE).date().isoformat()
+    events = notifications.inbox(workspace, user, summaries, today)
+    result.update(today=today, unread=sum(not n["read"] for n in events), notifications=events[:100])
+    if query.get("list") == "analytics" and user["role"] == "compliance":
+        days = query.get("days", "30")
+        if days not in ("7", "30", "90"):
+            raise AppError(422, "Choose a reporting interval.")
+        result["analytics"] = analytics.report(summaries, today, int(days))
     active = ("submitted", "resubmitted", "in_review")
     result["totals"] = [sum(r["status"] in active[:2] for r in rows),
                         sum(r["status"] == "in_review" for r in rows),
@@ -111,7 +121,7 @@ def view(workspace, user, now, selected=None, query=None):
     result["total"] = len(rows)
     status, owner, search = query.get("status", "all"), query.get("owner", "all"), query.get("q", "").strip().casefold()
     def matches(r):
-        return ((owner != "unassigned" or r["status"] != "approved" or bool(r.get("placement", {}).get("followups")))
+        return ((owner != "unassigned" or r["status"] in lifecycle.ACTIVE or bool(r.get("placement", {}).get("followups")))
                 and (status == "all" or status == r["status"])
                 and (owner == "all" or owner == (assignment.current(workspace, r) or "unassigned"))
                 and (not search or any(search in (v or "").casefold() for v in
@@ -119,9 +129,9 @@ def view(workspace, user, now, selected=None, query=None):
     def priority(r):
         high = any(f["severity"] == "High" for f in r["versions"][-1]["findings"])
         return (0 if r["status"] in active else 1 if r["status"] == "changes_requested" else 2,
-                r.get("reviewDue") or r["launch"], not high)
+                r.get("priority") != "urgent", r.get("reviewDue") or r["launch"], not high)
     if query.get("list") == "placements":
-        matches_rows = [r for r in summaries if r["channel"] == "Affiliate" and r["status"] == "approved"]
+        matches_rows = [r for r in summaries if r["channel"] == "Affiliate" and (r["status"] == "approved" or (r["status"] == "expired" and r.get("placement", {}).get("followups")))]
         matches_rows.sort(key=lambda r: not bool(r.get("placement", {}).get("followups")))
     elif "page" in query:
         matches_rows = sorted(filter(matches, summaries), key=priority)

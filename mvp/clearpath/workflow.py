@@ -1,9 +1,13 @@
 from datetime import timedelta
 
 from clearpath.common import AppError, require_role, timestamp, utc_now
-from clearpath.modules import assignment, affiliate, approval, feedback, intake, queue, versions
+from clearpath.modules import ai_dispositions, lifecycle, assignment, affiliate, approval, feedback, intake, queue, versions
 
 TRANSITIONS = {
+    "reject": ("compliance", lifecycle.close),
+    "withdraw": ("marketing", lifecycle.close),
+    "reopen": ("compliance", lifecycle.reopen),
+    "ai_disposition": ("compliance", ai_dispositions.record),
     "assign": ("compliance", None),
     "claim": ("compliance", queue.claim),
     "request_changes": ("compliance", feedback.request_changes),
@@ -34,11 +38,14 @@ def apply(workspace, role, command, now=None, actor=None, loads=None):
     item = next((entry for entry in workspace["submissions"] if entry["id"] == command.get("id")), None)
     if not item:
         raise AppError(404, "Submission unavailable.")
+    lifecycle.expire(item, now or utc_now())
     current = item["versions"][-1]
     revision, version = command.get("revision"), command.get("version")
     if type(revision) is not int or type(version) is not int or revision != item["revision"] or version != current["number"]:
         raise AppError(409, "The submission changed in another session. Refresh it before continuing.")
     if actor:
+        if action == "withdraw" and actor["id"] not in item["authors"]:
+            raise AppError(403, "Only a contributor can withdraw this submission.")
         assignment.authorize(workspace, item, actor, action)
     if action == "assign":
         assignment.assign(workspace, item, actor, command, at)
@@ -46,6 +53,10 @@ def apply(workspace, role, command, now=None, actor=None, loads=None):
         transition(item, current, {**command, "_demo": workspace.get("mode") != "live"}, at)
     if actor:
         item["activity"][-1].update(actor=actor["name"], actorId=actor["id"])
+        if action in ("reject", "withdraw"):
+            item["closure"].update(actor=actor["name"], actorId=actor["id"])
+        if action == "ai_disposition":
+            item["activity"][-1]["disposition"].update(actor=actor["name"], actorId=actor["id"])
         if action == "approve":
             item["decision"].update(actor=actor["name"], actorId=actor["id"])
         if action in ("revise", "submit_correction") and actor["id"] not in item["authors"]:
@@ -79,8 +90,8 @@ def build_sample(workspace, now):
         "title": "Rewards card welcome email", "product": "Credit card", "channel": "Email",
         "copy": "Earn rewards on eligible purchases. No annual fee. See your card terms for details.",
         "evidence": "Demo offer brief CC-203. Confirm the fee and accompanying offer terms.",
-    }, .5, 6)
-    review(card, "claim", -.25)
+    }, 6, 6)
+    review(card, "claim", -5)
     mortgage = submit({
         "title": "Mortgage prequalification guide", "product": "Mortgage", "channel": "Web",
         "url": "https://clearpath.example/mortgage-guide",

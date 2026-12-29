@@ -52,6 +52,16 @@ After resubmitting the PDF example, open **Compare versions** or **Submission â†
 
 The same revision preflight request compares up to 12 prior concerns with the revised copy, evidence and selected proof. It includes prior quotes, guidance and applicable reviewer notes, including unresolved concerns from older rounds. Extra concerns remain for manual review. The comparison is saved with the submitted version and included in the record export. When a saved comparison is unavailable or you select a different pair, Compliance can use **Compare with AI** for a session-only check. This sends the selected later version and its proof with earlier concerns to OpenAI and uses one review from the budget. Existing decisions and versions stay unchanged.
 
+## Review operations
+
+Open the guided demo as Compliance to see one active overdue example, one new submission and one approved record. The walkthrough starts with an empty practice workspace. Both modes calculate metrics from actual workspace events.
+
+- **Analytics** compares 7, 30 or 90 Pacific calendar days to the immediately preceding interval, across all accessible products and pages. Closed reviews count approval and rejection events. First-pass rate counts approvals on version one. Reopened decisions remain in history. Older live summaries without event data are flagged and gain details when updated.
+- **Notifications** shows assignments, revision handoffs, reminders, decisions and placement updates. Overdue reviews escalate in-app to reviewers and leads and clear when the target or state changes. Alerts and expiration are evaluated on workspace access and polling. No email or external delivery is configured. Each member has separate read state. The inbox shows up to 100 updates at once, prioritizing unread alerts, from 600 recent workspace events plus active exceptions.
+- **Bulk actions** require assignment rights. Select up to 25 active rows on one page, then choose a reviewer, set urgent or normal priority, or remind next owners in-app. Changed or ineligible selections abort the batch. Urgent reviews sort ahead of other active reviews without changing the deadline.
+- **Review finding** on a saved AI suggestion records a version-specific rationale. Accept means a fix is needed. Verify with evidence or dismiss with a reason to clear the finding. Request revision sends the selected fixes to Marketing. Chat answers and comparison explanations remain advisory.
+- **Decisions** allow a contributor to withdraw an active submission and an assigned approver to reject or reopen. Approval can include a last valid day covering launch. After that Pacific day, distribution must pause. Existing affiliate cases must be completed before reopening. Closing a hold does not renew approval. Reopening archives decisions and resets finding dispositions. The decision record includes a JSON export.
+
 ## Onboard a team
 
 1. Open **Compliance â†’ Team & access**. Add a member, choose their products and permissions, then copy the private link for that person. The lead can edit permissions, revoke access and replace links. A role change issues a new credential. The activity feed records member actions. Team managers can delegate privileges and replace credentials, so reserve management for trusted leads.
@@ -68,7 +78,7 @@ The same revision preflight request compares up to 12 prior concerns with the re
 | 3. Compliance preflight | Before submission, select **Run preflight**. | Rule findings and AI suggestions are separated. The submitted version preserves its findings and attachment scope. |
 | 4. Feedback and remediation | In Compliance, select **Request change** on the finding and ask Marketing to remove or substantiate the payment claim. | The request preserves the finding, source version and excerpt. For items that do not need edits, a reviewer can address the finding with an evidence-backed disposition. |
 | 5. Version comparison | In Marketing, use the sample revision and send version two for review. In Compliance, select **Compare versions**. | The reviewer sees additions, removals, any evidence changes, and the earlier feedback. The version selectors allow older comparisons. |
-| 6. Decision and audit record | Start review on version two, open **Approve**, and add the rationale and confirmation. | Approval requires a disposition for every rule finding on the current version. Both roles see the version-two decision. The record download includes saved copy, evidence notes, proof metadata, dispositions, feedback, decisions, and activity. |
+| 6. Decision and audit record | Start review on version two, open **Approve**, and add the rationale and confirmation. | Approval requires a disposition for every rule and saved AI finding on the current version. Both roles see the version-two decision. The record download includes saved copy, evidence notes, proof metadata, dispositions, feedback, decisions, and activity. |
 | 7. Affiliate verification and remediation | Open **Open placement record**, use sample live copy, and record the check. Apply a hold and pass the case between Marketing and Compliance. | Marketing submits a correction. Compliance verifies the published copy and explicitly releases the hold. The original creative approval stays in the record. |
 
 ## Demo the placement hold
@@ -95,6 +105,11 @@ Each workflow module has a React folder and a Python file. The React components 
 | Intake | [intake/](src/modules/intake/) | [intake.py](clearpath/modules/intake.py) |
 | Queue and routing | [queue/](src/modules/queue/) | [queue.py](clearpath/modules/queue.py) |
 | Revision comparison | [revision-comparison/](src/modules/revision-comparison/) | [revision_comparison.py](clearpath/modules/revision_comparison.py) |
+| Analytics | [analytics/](src/modules/analytics/) | [analytics.py](clearpath/modules/analytics.py) |
+| Notifications | [notifications/](src/modules/notifications/) | [notifications.py](clearpath/modules/notifications.py) |
+| Bulk routing | [bulk/](src/modules/bulk/) | [bulk.py](clearpath/modules/bulk.py) |
+| Lifecycle | [lifecycle/](src/modules/lifecycle/) | [lifecycle.py](clearpath/modules/lifecycle.py) |
+| AI dispositions | [ai-dispositions/](src/modules/ai-dispositions/) | [ai_dispositions.py](clearpath/modules/ai_dispositions.py) |
 | Preflight | [preflight/](src/modules/preflight/) | [preflight.py](clearpath/modules/preflight.py) |
 | Review feedback | [feedback/](src/modules/feedback/) | [feedback.py](clearpath/modules/feedback.py) |
 | Revisions and version comparison | [versions/](src/modules/versions/) | [versions.py](clearpath/modules/versions.py) |

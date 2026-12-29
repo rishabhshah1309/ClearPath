@@ -4,6 +4,9 @@ export const statusInfo = {
   in_review: ['In review', 'blue', 'Compliance'],
   changes_requested: ['Changes requested', 'amber', 'Marketing'],
   resubmitted: ['Revision ready', 'teal', 'Compliance'],
+  withdrawn: ['Withdrawn', 'amber', 'Closed'],
+  rejected: ['Rejected', 'rose', 'Closed'],
+  expired: ['Expired', 'rose', 'Renewal required'],
   approved: ['Approved', 'teal', 'Complete'],
 };
 export const sampleCopy = 'Payments from $199/month.\nExplore personal loans with ClearPath.\nWe may earn a commission if you apply through links on this page.';
@@ -16,7 +19,7 @@ export const isReviewWork = item => ['submitted', 'in_review', 'resubmitted'].in
 export const reviewTarget = item => item.reviewDue || item.launch;
 export const day = date => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(new Date(date + 'T12:00:00'));
 export const timestamp = date => new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(date));
-export const canVerify = item => item.channel === 'Affiliate' && item.status === 'approved';
+export const canVerify = item => item.channel === 'Affiliate' && (item.status === 'approved' || (item.status === 'expired' && !!openFollowup(item)));
 export const openFollowup = item => item.placement?.followups.find(caseRecord => !caseRecord.closedAt);
 export const activeHold = caseRecord => Boolean(caseRecord?.hold && !caseRecord.hold.releasedAt);
 export const caseStage = caseRecord => caseRecord.closedAt ? 'closed' : caseRecord.stage ?? 'awaiting_hold';

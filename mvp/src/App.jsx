@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import Analytics from './modules/analytics/Analytics.jsx';
+import Notifications from './modules/notifications/Notifications.jsx';
 import Guide, { rememberGuide } from './modules/guide/Guide.jsx';
 import Team from './modules/team/Team.jsx';
 import Imports from './modules/imports/Imports.jsx';
@@ -13,16 +15,19 @@ import { Handoff, Portal, RoleAccess, WorkspaceLauncher } from './WorkspaceAcces
 import { canVerify, download, latest, openFollowup, readProof, request, roleNames } from './shared.js';
 
 const messages = {
+  ai_disposition: 'AI disposition saved.', reject: 'Submission rejected.', withdraw: 'Submission withdrawn.', reopen: 'Review reopened.',
   assign: 'Reviewer updated.', submit: 'Sent to Compliance.', claim: 'Review started.', request_changes: 'Sent back to Marketing.',
   revise: 'Revision sent to Compliance.', approve: 'Approval recorded.', observe_placement: 'Placement check saved.',
   hold_placement: 'Affiliate placement put on hold.', submit_correction: 'Correction sent to Compliance.',
   release_hold: 'Placement hold released and remediation closed.',
 };
 const placements = ['observe_placement', 'hold_placement', 'submit_correction', 'verify_correction', 'release_hold'];
-function Sidebar({ me, screen, role, workspace, mode, workspaceId, go, leave }) {
+function Sidebar({ unread, me, screen, role, workspace, mode, workspaceId, go, leave }) {
   const links = [
-    ['queue', role === 'marketing' ? 'My submissions' : 'Review queue', 'queue', !['intake', 'placements', 'placement', 'team', 'imports'].includes(screen)],
+    ['queue', role === 'marketing' ? 'My submissions' : 'Review queue', 'queue', !['analytics', 'notifications', 'intake', 'placements', 'placement', 'team', 'imports'].includes(screen)],
     ...(role === 'marketing' ? [['intake', 'New submission', 'plus', screen === 'intake']] : []),
+    ['notifications', 'Notifications', 'bell', screen === 'notifications'],
+    ...(role === 'compliance' ? [['analytics', 'Analytics', 'chart', screen === 'analytics']] : []),
     ...(me.permissions.includes('import') ? [['imports', 'Import reviews', 'file', screen === 'imports']] : []),
     ...(me.permissions.includes('manage') ? [['team', 'Team & access', 'shield', screen === 'team']] : []),
     ['placements', 'Affiliate placements', 'link', ['placements', 'placement'].includes(screen)],
@@ -30,7 +35,7 @@ function Sidebar({ me, screen, role, workspace, mode, workspaceId, go, leave }) 
   const other = role === 'marketing' ? 'compliance' : 'marketing';
   return <aside id="sidebar"><nav aria-label="Workspace">
     {links.map(([target, label, glyph, active]) => <button data-guide={target} key={target} type="button" className={'nav-button' + (active ? ' active' : '')}
-      aria-current={active ? 'location' : undefined} onClick={() => go(target)}><Icon name={glyph} />{label}</button>)}
+      aria-current={active ? 'location' : undefined} onClick={() => go(target)}><Icon name={glyph} />{label}{target==='notifications' && unread>0 && <span className="op-count">{unread}</span>}</button>)}
     </nav><div className="sidebar-bottom"><strong>{workspace}</strong>
     <a className="role-navigation" href={accessUrl(mode, other, { workspaceId })}><Icon name="arrow" />{roleNames[other]} workspace</a>
     <a className="role-navigation" href={accessUrl(mode)}>Workspace setup</a><Button variant="bare" onClick={() => leave()}>Leave session</Button></div></aside>;
@@ -64,7 +69,7 @@ export default function App() {
   function go(screen, id = null) {
     sequence.current++;
     setRoute({ screen, id });
-    if (screen === 'placements') setFilters({ page: 1 });
+    if (['analytics','notifications','placements'].includes(screen)) setFilters({ page: 1 });
     if (screen === 'queue' && !route.id) setFilters({ page: 1 });
     if (validated.current) {
       const { mode, role, workspaceId } = validated.current;
@@ -107,7 +112,11 @@ export default function App() {
     const params = new URLSearchParams(state.filters);
     if (state.route.id) params.set('review', state.route.id);
     if (state.route.screen === 'placements') params.set('list', 'placements');
-    if (poll && state.workspace) params.set('since', state.workspace.generation);
+    if (state.route.screen === 'analytics') params.set('list','analytics');
+    if (poll && state.workspace) {
+      params.set('since', state.workspace.generation);
+      params.set('day',state.workspace.today);
+    }
     try {
       const scope = credential(activeToken);
       if (!scope || scope.mode !== entry.mode || (entry.workspaceId && scope.workspaceId !== entry.workspaceId)) {
@@ -245,6 +254,11 @@ export default function App() {
         pending.current = null;
         const { token: access, user, ...clean } = next;
         setWorkspace(clean);
+        if (action === 'bulk' || action === 'acknowledge') {
+          if (action === 'bulk') setFilters(current=>({...current}));
+          flash(action==='bulk' ? 'Queue updated.' : 'Notifications updated.');
+          return;
+        }
         if (action.endsWith('_member')) {
           if (user?.id === clean.me.id) {
             token.current = access;
@@ -300,6 +314,8 @@ export default function App() {
   else if (!role) content = <Portal />;
   else if (route.id && !item) content = <div className="form-actions"><p role="status">Opening submission…</p>
     <Button variant="bare" onClick={() => refresh(true)}>Retry</Button><Button variant="bare" onClick={() => go('queue')}>Back to queue</Button></div>;
+  else if (screen === 'analytics' && role === 'compliance') content = <Analytics {...listProps} />;
+  else if (screen === 'notifications') content = <Notifications workspace={workspace} go={go} />;
   else if (screen === 'team' && workspace.me.permissions.includes('manage')) content = <Team {...{ workspace, workspaceId }} />;
   else if (screen === 'imports' && workspace.me.permissions.includes('import')) content = <Imports go={go} demo={mode === 'demo'} />;
   else if (screen === 'intake' && role === 'marketing') content = <Intake demo={mode === 'demo'} back={() => go('queue')} />;
@@ -324,7 +340,7 @@ export default function App() {
           <strong>{workspace.me.name}</strong><small>{roleNames[role]} · {workspace.name}</small></span></>}
       </div></header>
     <div className={'layout' + (!role ? ' full-width' : '')}>
-      {role && <Sidebar me={workspace.me} {...{ screen, role, go, leave, mode, workspaceId }} workspace={workspace.name} />}
+      {role && <Sidebar unread={workspace.unread} me={workspace.me} {...{ screen, role, go, leave, mode, workspaceId }} workspace={workspace.name} />}
       <main id="main" ref={main} tabIndex={-1}>{content}</main>
     </div>
     {!loading && <Guide ref={guideRef} key={workspaceId || 'launcher'} {...{ workspace, workspaceId, item, screen, mode, guided, busy }}
