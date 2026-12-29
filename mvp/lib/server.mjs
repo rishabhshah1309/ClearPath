@@ -1,5 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { AppError, apply } from './domain.mjs';
+import { AppError, apply, preflightDraft } from './domain.mjs';
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -67,8 +67,13 @@ export function makeHandler(store, clock = () => new Date()) {
         await store.create(id, value);
         return json({ marketing: id + '.' + marketing, compliance: id + '.' + compliance, expiresAt: value.expiresAt }, 201);
       }
-      if (!requestIdPattern.test(command.requestId ?? '')) throw new AppError(400, 'A valid request ID is required.');
       const { id, key } = workspaceId(auth);
+      if (command.action === 'preflight') {
+        const stored = await store.read(id);
+        const role = authorizedRole(stored?.value, key, now);
+        return json({ findings: preflightDraft(role, command) });
+      }
+      if (!requestIdPattern.test(command.requestId ?? '')) throw new AppError(400, 'A valid request ID is required.');
       const commandHash = hash(JSON.stringify(command));
       for (let attempt = 0; attempt < 4; attempt++) {
         const stored = await store.read(id, true);

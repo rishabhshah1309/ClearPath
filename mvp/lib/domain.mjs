@@ -91,9 +91,51 @@ function snapshot(details, data, number, at, note = '') {
   };
 }
 
+export function preflightDraft(role, draft) {
+  requireRole(role, 'marketing');
+  return snapshot(intakeDetails(draft), draft, 1, '').findings;
+}
+
 function append(item, type, role, version, at) {
   item.activity.push({ type, role, version, at });
   item.updatedAt = at;
+}
+
+function checkPlacement(item, command, at) {
+  if (item.channel !== 'Affiliate' || item.status !== 'approved' || !item.decision) {
+    throw new AppError(409, 'Choose an approved affiliate submission to record a placement check.');
+  }
+  const approved = item.versions.find(version => version.number === item.decision.version);
+  const observedUrl = url(command.url, true);
+  const copy = readText(command.copy, 'the observed affiliate copy', 5000);
+  const note = readText(command.note, 'the observation note', 800, false);
+  const normalize = text => text.replace(/\s+/g, ' ').trim();
+  const matchesCopy = normalize(copy) === normalize(approved.copy);
+  const matchesPlacement = observedUrl === item.url;
+  const observation = { id: randomUUID(), at, by: 'compliance', approvedVersion: approved.number,
+    url: observedUrl, copy, note, matchesCopy, matchesPlacement };
+  item.placement ??= { observations: [], followups: [] };
+  const { observations, followups } = item.placement;
+  if (observations.length >= 16) throw new AppError(409, 'This demo submission has reached its placement check limit.');
+  observations.push(observation);
+
+  const open = followups.find(followup => !followup.closedAt);
+  if (!matchesCopy || !matchesPlacement) {
+    if (!open) {
+      const reference = item.reference + '-F' + (followups.length + 1);
+      followups.push({ reference, observationId: observation.id, approvedVersion: approved.number,
+        owner: 'marketing', openedAt: at, closedAt: null, resolutionId: null });
+      append(item, 'Affiliate discrepancy opened · ' + reference, 'compliance', approved.number, at);
+    } else {
+      append(item, 'Affiliate discrepancy observed · ' + open.reference, 'compliance', approved.number, at);
+    }
+    return;
+  }
+  if (open) {
+    open.closedAt = at;
+    open.resolutionId = observation.id;
+    append(item, 'Affiliate follow-up resolved · ' + open.reference, 'compliance', approved.number, at);
+  } else append(item, 'Affiliate placement verified', 'compliance', approved.number, at);
 }
 
 export function apply(workspace, role, command, now = new Date()) {
@@ -113,7 +155,7 @@ export function apply(workspace, role, command, now = new Date()) {
     return item.id;
   }
 
-  if (!['claim', 'request_changes', 'revise', 'approve'].includes(action)) throw new AppError(400, 'Unknown workflow action.');
+  if (!['claim', 'request_changes', 'revise', 'approve', 'observe_placement'].includes(action)) throw new AppError(400, 'Unknown workflow action.');
   requireRole(role, action === 'revise' ? 'marketing' : 'compliance');
   const item = workspace.submissions.find(record => record.id === command.id);
   if (!item) throw new AppError(404, 'Submission unavailable.');
@@ -155,6 +197,7 @@ export function apply(workspace, role, command, now = new Date()) {
     item.status = 'approved';
     append(item, 'Approved', role, current.number, at);
   }
+  if (action === 'observe_placement') checkPlacement(item, command, at);
   item.revision++;
   return item.id;
 }

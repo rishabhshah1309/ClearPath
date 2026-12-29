@@ -15,6 +15,8 @@ const icons = {
   compare: '<path d="M3 5h18v14H3zM12 5v14M6 10h3m6 0h3m-12 4h3m6 0h3"/>',
   refresh: '<path d="M3 10a9 9 0 1 1 2 7m-2-7V4m0 6h6"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6c0-1-1-2-2-2H6C5 4 4 5 4 6v8c0 1 1 2 2 2h2"/>',
+  link: '<path d="M10 13a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-2 2m2 5a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l2-2"/>',
+  download: '<path d="M12 3v12m-4-4 4 4 4-4M5 17v4h14v-4"/>',
   flag: '<path d="M5 21V4m0 1c5-5 9 5 14 0v10c-5 5-9-5-14 0"/>'
 };
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
@@ -52,6 +54,8 @@ let model = null;
 let screen = 'queue';
 let selected = '';
 let formMode = '';
+let compareFrom = 0;
+let compareTo = 0;
 let filter = 'all';
 let busy = false;
 let refreshing = false;
@@ -61,6 +65,8 @@ let toastTimer;
 
 const current = () => model?.submissions.find(item => item.id === selected);
 const latest = item => item.versions.at(-1);
+const canVerify = item => item.channel === 'Affiliate' && item.status === 'approved';
+const openFollowup = item => item.placement?.followups.find(followup => !followup.closedAt);
 const status = item => `<span class="badge ${statusInfo[item.status][1]}">${statusInfo[item.status][0]}</span>`;
 const day = date => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(new Date(date + 'T12:00:00'));
 const timestamp = date => new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(date));
@@ -106,19 +112,45 @@ function landing() {
   return `<div class="landing"><section class="hero">
     <div class="eyebrow">CLEARPATH FINANCIAL</div>
     <h1>Marketing compliance review</h1>
-    <p>Send a creative to compliance, revise it against the reviewer’s feedback, and approve the exact version that will go live.</p>
+    <p>Review creative before launch, approve the exact version, and verify what affiliates publish.</p>
     ${links ? `<div class="hero-actions">${button('Create another workspace', 'create', 'plus', 'secondary')}</div>`
       : `<div class="hero-actions">${button('Create demo workspace', 'create', 'plus')}</div>`}
     ${landingError ? `<p class="landing-error" role="alert">${esc(landingError)}</p>` : ''}
     </section>${options}
-    <section class="how" aria-label="Review workflow">${[['file','Submit','Marketing adds creative and offer evidence.'],['chat','Review','Compliance sends a change request.'],['compare','Revise','Marketing submits a new version.'],['check','Approve','Compliance approves the exact version.']].map(([glyph,title,detail]) => `
+    <section class="how" aria-label="Review workflow">${[['file','Submit','Marketing adds creative and evidence.'],['chat','Review','Compliance requests changes.'],['compare','Revise','Marketing submits a new version.'],['check','Approve','Compliance approves the exact version.'],['link','Verify','Compliance checks a live affiliate placement.']].map(([glyph,title,detail]) => `
       <div>${icon(glyph)}<h2>${title}</h2><p>${detail}</p></div>`).join('')}</section>
     <p class="link-note">This assessment workspace is for fictional campaign content.</p>
     </div>`;
 }
+
+function duration(ms) {
+  if (ms < 60_000) return '<1 min';
+  if (ms < 3_600_000) return Math.round(ms / 60_000) + ' min';
+  if (ms < 86_400_000) return (ms / 3_600_000).toFixed(1) + ' hr';
+  return (ms / 86_400_000).toFixed(1) + ' days';
+}
+
+function throughput(items) {
+  const elapsed = items.filter(item => item.decision).map(item => Date.parse(item.decision.at) - Date.parse(item.versions[0].at));
+  elapsed.sort((a, b) => a - b);
+  const mid = Math.floor(elapsed.length / 2);
+  const median = elapsed.length ? (elapsed[mid] + elapsed[Math.floor((elapsed.length - 1) / 2)]) / 2 : null;
+  const revisionTimes = items.flatMap(item => item.changes.flatMap(change => {
+    const reply = item.versions.find(version => version.number === change.version + 1);
+    return reply ? [Date.parse(reply.at) - Date.parse(change.at)] : [];
+  }));
+  const meanRevision = revisionTimes.length ? revisionTimes.reduce((total, time) => total + time, 0) / revisionTimes.length : null;
+  return `<div class="throughput">
+    <div><strong>${median === null ? '—' : esc(duration(median))}</strong><span>Median time to approval</span></div>
+    <div><strong>${meanRevision === null ? '—' : esc(duration(meanRevision))}</strong><span>Average wait for a submitted revision</span></div>
+    <div><strong>${items.filter(openFollowup).length}</strong><span>Open affiliate follow-ups</span></div>
+  </div>`;
+}
 function queue() {
   const role = model.role;
-  const available = model.submissions.filter(item => filter === 'all' || item.status === filter);
+  const stageOrder = { in_review: 0, resubmitted: 1, submitted: 1, changes_requested: 2, approved: 3 };
+  const available = model.submissions.filter(item => filter === 'all' || item.status === filter)
+    .sort((a, b) => stageOrder[a.status] - stageOrder[b.status] || a.launch.localeCompare(b.launch));
   const metrics = [
     ['Ready for review', model.submissions.filter(item => ['submitted', 'resubmitted'].includes(item.status)).length, 'queue'],
     ['In review', model.submissions.filter(item => item.status === 'in_review').length, 'clock'],
@@ -140,7 +172,8 @@ function queue() {
       <td>${esc(item.product)}</td><td>${status(item)}</td><td>${headers[item.status]}</td><td>${day(item.launch)}</td>
       </tr>`).join('')}</tbody></table></div>` : `<div class="empty"><span class="callout-icon">${icon('queue')}</span>
       <strong>${model.submissions.length ? 'No submissions with this status' : 'No submissions yet'}</strong>
-      <p>${role === 'marketing' ? 'New creative and compliance feedback will appear here.' : 'Creative appears here after marketing submits it.'}</p></div>`}</section>`;
+      <p>${role === 'marketing' ? 'New creative and compliance feedback will appear here.' : 'Creative appears here after marketing submits it.'}</p></div>`}</section>` +
+      (role === 'compliance' ? `<div class="spaced">${panel('Workspace turnaround', throughput(model.submissions))}</div>` : '');
 }
 function field(label, name, value = '', opts = {}) {
   const required = opts.required ? 'required' : '';
@@ -165,15 +198,21 @@ function intake() {
       ${panel('Creative and evidence', `<div class="fields stack">
       ${field('Exact creative copy', 'copy', '', { required: true, rows: 6, limit: 5000 })}
       ${field('Offer terms or supporting evidence', 'evidence', '', { required: true, rows: 3, limit: 1800 })}
-      </div>${actionRow('Submit for review')}`)}</form>`;
+      </div><div id="draft-findings" aria-live="polite"></div>
+      <div class="form-end"><p class="form-error" role="alert"></p>
+      <button class="button secondary" type="submit" data-preview="true">${icon('shield')}Run preflight</button>
+      <button class="button primary" type="submit">${icon('arrow')}Submit for review</button></div>`)}</form>`;
 }
 
-function findingPanel(version) {
-  return panel('Preflight findings', version.findings.length ? version.findings.map(finding => `
+function findingsMarkup(findings) {
+  return findings.length ? findings.map(finding => `
     <article class="notice-box warn">${icon('flag')}<div><strong>${esc(finding.title)}</strong>
     ${finding.excerpt ? `<blockquote>${esc(finding.excerpt)}</blockquote>` : ''}<p>${esc(finding.guidance)}</p>
     <a class="source" href="${esc(finding.source)}" target="_blank" rel="noopener noreferrer">${esc(finding.label)} ↗</a></div></article>`).join('') :
-    `<div class="notice-box clear">${icon('check')}<div><strong>No issues flagged by sample checks</strong><p>Review the creative, evidence, and intended placement before approval.</p></div></div>`);
+    `<div class="notice-box clear">${icon('check')}<div><strong>No issues flagged by sample checks</strong><p>Review the creative, evidence, and intended placement before approval.</p></div></div>`;
+}
+function findingPanel(version) {
+  return panel('Preflight findings', findingsMarkup(version.findings));
 }
 function changesPanel(change) {
   return panel('Requested changes', `<p>${esc(change.note)}</p>
@@ -183,7 +222,9 @@ function changesPanel(change) {
 function decisionPanel(item) {
   if (!item.decision) return '';
   return panel('Approval record', `<div class="notice-box clear">${icon('check')}<div><strong>Version ${item.decision.version} approved</strong>
-    <p>${esc(item.decision.rationale)}</p><small>Compliance · ${timestamp(item.decision.at)}</small></div></div>`);
+    <p>${esc(item.decision.rationale)}</p><small>Compliance · ${timestamp(item.decision.at)}</small></div></div>
+    <div class="form-actions">${button('Download record', 'export', 'download', 'secondary')}
+    ${canVerify(item) ? button('Open placement record', 'placement', 'link', 'secondary') : ''}</div>`);
 }
 function eventPanel(item) {
   return panel('Activity', `<ol class="activity">${item.activity.slice().reverse().map(event => `<li>
@@ -251,16 +292,78 @@ function diffLines(copy, other, style) {
 }
 
 function compare(item) {
-  const [before, after] = item.versions.slice(-2);
+  const after = item.versions.find(version => version.number === compareTo) || latest(item);
+  const before = item.versions.find(version => version.number === compareFrom && version.number < after.number) || item.versions[after.number - 2];
   const change = item.changes.find(request => request.version === before.number);
   const evidenceChanged = before.evidence !== after.evidence;
+  const selector = (caption, id, versions, active) => `<label class="filter">${caption}
+    <select id="${id}">${versions.map(version => `<option value="${version.number}" ${active === version.number ? 'selected' : ''}>Version ${version.number}</option>`).join('')}</select></label>`;
   return back('Submission') + heading(item.reference + ' / VERSION HISTORY', 'Compare versions', item.title) +
+    `<div class="compare-controls">${selector('Earlier version', 'compare-from', item.versions.filter(version => version.number < after.number), before.number)}
+    ${selector('Later version', 'compare-to', item.versions.slice(1), after.number)}</div>` +
     `<div class="compare-grid">${panel('Version ' + before.number, diffLines(before.copy, after.copy, 'removed') +
       (evidenceChanged ? `<dl class="facts">${term('Previous evidence', before.evidence)}</dl>` : ''))}
     ${panel('Version ' + after.number, diffLines(after.copy, before.copy, 'added') +
       `<dl class="facts">${evidenceChanged ? term('Updated evidence', after.evidence) : ''}${term('Revision summary', after.note)}</dl>`)}</div>
     <div class="detail-grid spaced">${change ? changesPanel(change) : ''}${findingPanel(after)}</div>`;
 }
+
+function placementList() {
+  const rows = model.submissions.filter(canVerify);
+  return heading('PARTNER OVERSIGHT', 'Affiliate placements', 'Track verification against the exact copy approved for each partner URL.',
+    button('Refresh', 'refresh', 'refresh', 'secondary')) +
+    panel('Approved affiliate creative', rows.length ? `<div class="placement-list">${rows.map(item => {
+      const followup = openFollowup(item);
+      const state = followup ? ['Follow-up open', 'amber'] : item.placement?.observations.length ? ['Verified', 'teal'] : ['Awaiting check', 'blue'];
+      return `<div class="placement-row"><div><button type="button" class="record-link" data-action="open-placement:${item.id}">${esc(item.title)} ${icon('arrow')}</button>
+      <small>${item.reference} · ${esc(item.partner)} · Approved v${item.decision.version}</small></div>
+      <span class="badge ${state[1]}">${state[0]}</span></div>`;
+    }).join('')}</div>` : '<p>Approved affiliate creative will appear here for verification.</p>');
+}
+
+function observationHistory(item) {
+  const observations = item.placement?.observations || [];
+  if (!observations.length) return panel('Placement check history', '<p>No placement checks recorded yet.</p>');
+  return panel('Placement check history', observations.slice().reverse().map(observation => {
+    const matches = observation.matchesCopy && observation.matchesPlacement;
+    const result = matches ? 'Matched approved copy and placement' : 'Discrepancy recorded';
+    return `<details class="observation">
+      <summary><span class="badge ${matches ? 'teal' : 'amber'}">${result}</span> <small>${timestamp(observation.at)} · v${observation.approvedVersion}</small></summary>
+      <dl class="facts">${term('Observed URL', observation.url)}
+        ${term('Differences', [!observation.matchesCopy && 'Copy differs', !observation.matchesPlacement && 'URL differs'].filter(Boolean).join(' · ') || 'None')}
+        ${observation.note ? term('Reviewer note', observation.note) : ''}</dl>${showCopy(observation.copy)}</details>`;
+  }).join(''));
+}
+
+function placement(item) {
+  const approved = item.versions.find(version => version.number === item.decision.version);
+  const followup = item.placement?.followups.at(-1);
+  const result = item.placement?.observations.at(-1);
+  const matches = result?.matchesCopy && result?.matchesPlacement;
+  const compliance = model.role === 'compliance';
+  const resultCard = result ? `<div class="notice-box placement-result ${matches ? 'clear' : 'warn'}">${icon(matches ? 'check' : 'flag')}<div>
+    <strong>${matches ? 'Affiliate placement verified' : 'Affiliate placement differs'}</strong>
+    <p>${followup ? `${esc(followup.reference)} · ${followup.closedAt ? 'Resolved by a matching recheck' : 'Open · Marketing owns the correction'}` : 'The observed URL and copy match the approved version.'}</p></div></div>` : '';
+  const form = `<form class="fields stack" data-command="observe_placement">
+    ${field('Observed URL', 'url', item.url, { required: true, type: 'url', limit: 400 })}
+    ${field('Observed copy', 'copy', '', { required: true, rows: 6, limit: 5000 })}
+    ${field('Reviewer note (optional)', 'note', '', { rows: 2, limit: 800 })}
+    ${item.title === 'Personal loan landing page' ? `<div class="form-actions">
+    ${button('Use sample live copy', 'sample-live', 'copy', 'secondary')}
+    ${button('Use matching sample copy', 'copy-approved', 'copy', 'secondary')}</div>` : ''}
+    ${actionRow('Record placement check', 'link')}</form>`;
+  return button('Affiliate placements', 'placements', 'back', 'bare') +
+    heading(item.reference + ' / AFFILIATE VERIFICATION', 'Verify affiliate placement', item.title + ' · ' + item.partner,
+      `<div class="form-actions">${button('Open submission', 'open:' + item.id, 'file', 'secondary')}
+      ${button('Refresh', 'refresh', 'refresh', 'secondary')}</div>`) +
+    resultCard + `<div class="detail-grid"><div class="column">
+      ${panel('Approved version ' + approved.number, showCopy(approved.copy) + `<dl class="facts">${term('Approved URL', item.url)}</dl>`)}
+      ${observationHistory(item)}</div><div class="column">
+      ${compliance ? panel('Compare observed placement', '<p>Paste the copy observed at the partner URL. A discrepancy opens a follow-up for marketing.</p>' + form) :
+      panel('Partner follow-up', `<p>${followup && !followup.closedAt ? 'Coordinate the correction with the affiliate. Compliance can verify the corrected placement and close the follow-up.' : 'Placement checks and follow-ups are recorded here by compliance.'}</p>`)}
+      </div></div>`;
+}
+
 function render({ focus = false } = {}) {
   const role = model?.role;
   $('#top').innerHTML = `<div class="brand-area"><button class="brand brand-button" type="button" data-action="queue"><span class="brand-mark">${icon('shield')}</span>ClearPath<span class="brand-light"> Financial</span></button>
@@ -269,12 +372,15 @@ function render({ focus = false } = {}) {
   $('#layout').classList.toggle('full-width', !role);
   $('#sidebar').hidden = !role;
   $('#sidebar').innerHTML = role ? `<nav aria-label="Workspace"><div class="eyebrow side-label">WORKSPACE</div>
-    <button type="button" class="nav-button active" data-action="queue">${icon('queue')}${role === 'marketing' ? 'My submissions' : 'Review queue'}</button>
-    ${role === 'marketing' ? `<button type="button" class="nav-button" data-action="intake">${icon('plus')}New submission</button>` : ''}</nav>
+    <button type="button" class="nav-button ${!['intake', 'placements', 'placement'].includes(screen) ? 'active' : ''}" data-action="queue">${icon('queue')}${role === 'marketing' ? 'My submissions' : 'Review queue'}</button>
+    ${role === 'marketing' ? `<button type="button" class="nav-button ${screen === 'intake' ? 'active' : ''}" data-action="intake">${icon('plus')}New submission</button>` : ''}
+    <button type="button" class="nav-button ${['placements', 'placement'].includes(screen) ? 'active' : ''}" data-action="placements">${icon('link')}Affiliate placements</button></nav>
     <div class="sidebar-bottom"><small>Workspace ${model.workspace}</small>${button('Leave session', 'leave', null, 'bare')}</div>` : '';
   const item = current();
   if (!role) $('#main').innerHTML = landing();
   else if (screen === 'intake' && role === 'marketing') $('#main').innerHTML = intake();
+  else if (screen === 'placements') $('#main').innerHTML = placementList();
+  else if (screen === 'placement' && item && canVerify(item)) $('#main').innerHTML = placement(item);
   else if (screen === 'revise' && item?.status === 'changes_requested' && role === 'marketing') $('#main').innerHTML = revise(item);
   else if (screen === 'compare' && item?.versions.length > 1) $('#main').innerHTML = compare(item);
   else if (item && screen !== 'queue') $('#main').innerHTML = detail(item);
@@ -284,6 +390,8 @@ function render({ focus = false } = {}) {
 
 function navigate(next) {
   formMode = '';
+  compareFrom = 0;
+  compareTo = 0;
   screen = next;
   render({ focus: true });
 }
@@ -330,8 +438,9 @@ async function mutate(command, control) {
     pendingMutation = null;
     model = response;
     selected = response.selectedId;
-    navigate(command.action === 'revise' ? 'compare' : 'detail');
-    const messages = { submit: 'Sent to compliance.', claim: 'Review started.', request_changes: 'Sent back to marketing.', revise: 'Revision sent to compliance.', approve: 'Approval recorded.' };
+    navigate(command.action === 'revise' ? 'compare' : command.action === 'observe_placement' ? 'placement' : 'detail');
+    const messages = { submit: 'Sent to compliance.', claim: 'Review started.', request_changes: 'Sent back to marketing.',
+      revise: 'Revision sent to compliance.', approve: 'Approval recorded.', observe_placement: 'Placement check saved.' };
     flash(messages[command.action]);
   } catch (error) {
     if (error.status && error.status < 500) pendingMutation = null;
@@ -341,6 +450,29 @@ async function mutate(command, control) {
   } finally {
     busy = false;
     if (control) control.disabled = false;
+  }
+}
+
+async function previewDraft(form, input, control) {
+  busy = true;
+  control.disabled = true;
+  const errorField = form.querySelector('.form-error');
+  const preview = $('#draft-findings');
+  errorField.textContent = '';
+  preview.textContent = 'Checking the draft…';
+  try {
+    const result = await request('POST', { ...input, action: 'preflight' });
+    const latestForm = Object.fromEntries(new FormData(form));
+    if (Object.keys(input).some(key => input[key] !== latestForm[key].trim())) {
+      preview.textContent = 'Draft changed. Run preflight again.';
+    } else preview.innerHTML = `<h3>Draft preflight findings</h3>${findingsMarkup(result.findings)}`;
+  } catch (error) {
+    preview.textContent = '';
+    if (error.status === 401) leave(error.message);
+    else errorField.textContent = error.message;
+  } finally {
+    busy = false;
+    control.disabled = false;
   }
 }
 
@@ -376,6 +508,9 @@ document.addEventListener('click', async event => {
   if (action === 'leave') leave();
   if (action === 'queue') navigate('queue');
   if (action === 'intake') navigate('intake');
+  if (action === 'placements') navigate('placements');
+  if (action === 'placement') navigate('placement');
+  if (action === 'open-placement') { selected = id; navigate('placement'); }
   if (action === 'open') { selected = id; navigate('detail'); }
   if (action === 'back') navigate(['compare', 'revise'].includes(screen) ? 'detail' : 'queue');
   if (['revise', 'compare'].includes(action)) navigate(action);
@@ -396,6 +531,7 @@ document.addEventListener('click', async event => {
     const form = $('#intake-form');
     for (const [key, value] of Object.entries(values)) form.elements[key].value = value;
     updateChannel(form);
+    $('#draft-findings').textContent = '';
     form.elements.title.focus();
   }
   if (action === 'sample-revision') {
@@ -403,6 +539,23 @@ document.addEventListener('click', async event => {
     form.elements.copy.value = sampleRevision;
     form.elements.note.value = 'Removed the monthly payment claim and kept the affiliate disclosure with the offer.';
     form.elements.copy.focus();
+  }
+  if (action === 'sample-live' || action === 'copy-approved') {
+    const item = current();
+    const form = $('#main form');
+    const approved = item.versions.find(version => version.number === item.decision.version);
+    form.elements.url.value = item.url;
+    form.elements.copy.value = action === 'sample-live' ? sampleCopy : approved.copy;
+    form.elements.copy.focus();
+  }
+  if (action === 'export') {
+    const item = current();
+    const data = { schema: 'clearpath-review-record/v1', submission: item };
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+    link.download = item.reference + '-review-record.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
 });
 
@@ -413,6 +566,17 @@ document.addEventListener('change', event => {
     $('#filter').focus();
   }
   if (event.target.form?.id === 'intake-form' && event.target.name === 'channel') updateChannel(event.target.form);
+  if (['compare-from', 'compare-to'].includes(event.target.id)) {
+    const fieldId = event.target.id;
+    if (fieldId === 'compare-from') compareFrom = Number(event.target.value);
+    else compareTo = Number(event.target.value);
+    render();
+    $('#' + fieldId).focus();
+  }
+});
+
+document.addEventListener('input', event => {
+  if (event.target.form?.id === 'intake-form' && !busy) $('#draft-findings').textContent = '';
 });
 
 document.addEventListener('submit', async event => {
@@ -422,6 +586,10 @@ document.addEventListener('submit', async event => {
   event.preventDefault();
   if (busy) return;
   const input = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, String(value).trim()]));
+  if (action === 'submit' && event.submitter?.dataset.preview) {
+    await previewDraft(form, input, event.submitter);
+    return;
+  }
   if (action === 'approve') input.confirmed = form.elements.confirmed.checked;
   const command = action === 'submit' ? { ...input, action } : submissionCommand(action, input);
   await mutate(command, event.submitter);

@@ -94,3 +94,49 @@ test('requires a valid role link and isolates workspaces', async () => {
   now = new Date('2027-01-08T12:00:00Z');
   assert.equal((await run(first.marketing)).status, 401);
 });
+
+test('draft checks create no queue record and affiliate checks preserve the approval', async () => {
+  const run = harness(makeHandler(memoryStore()));
+  const { marketing, compliance } = (await run(null, null, { action: 'create' })).data;
+  const preview = { ...draft, action: 'preflight' };
+  assert.equal((await run(compliance, null, preview)).status, 403);
+  assert.equal((await run(marketing, null, { ...preview, evidence: '' })).status, 422);
+  const checked = await run(marketing, null, preview);
+  assert.equal(checked.status, 200);
+  assert.equal(checked.data.findings[0].excerpt, '$199/month');
+  assert.deepEqual((await run(compliance)).data.submissions, []);
+
+  const submitted = (await run(marketing, null, draft)).data.submissions[0];
+  const observation = { url: draft.url, copy: submitted.versions[0].copy };
+  assert.equal((await run(compliance, null, actionOn('observe_placement', submitted, observation))).status, 409);
+  const claimed = (await run(compliance, null, actionOn('claim', submitted))).data.submissions[0];
+  const approved = (await run(compliance, null, actionOn('approve', claimed, {
+    note: 'Offer terms verified.', confirmed: true
+  }))).data.submissions[0];
+  assert.equal((await run(marketing, null, actionOn('observe_placement', approved, observation))).status, 403);
+  const mismatch = (await run(compliance, null, actionOn('observe_placement', approved, {
+    ...observation, copy: 'Different affiliate text.', note: 'Observed a copy change.'
+  }))).data.submissions[0];
+  const [followup] = mismatch.placement.followups;
+  assert.equal(followup.owner, 'marketing');
+  assert.equal(followup.reference, 'CP-101-F1');
+  assert.equal(followup.closedAt, null);
+  assert.equal(mismatch.placement.observations[0].matchesPlacement, true);
+  assert.equal(mismatch.placement.observations[0].matchesCopy, false);
+  assert.equal((await run(marketing)).data.submissions[0].placement.followups[0].reference, followup.reference);
+  assert.equal((await run(compliance, null, actionOn('observe_placement', approved, observation))).status, 409);
+
+  const wrongUrl = (await run(compliance, null, actionOn('observe_placement', mismatch, {
+    ...observation, url: 'https://ratebridge.example/other'
+  }))).data.submissions[0];
+  assert.equal(wrongUrl.placement.observations[1].matchesCopy, true);
+  assert.equal(wrongUrl.placement.observations[1].matchesPlacement, false);
+  assert.equal(wrongUrl.placement.followups.length, 1);
+  assert.equal(wrongUrl.placement.followups[0].closedAt, null);
+  const rechecked = (await run(compliance, null, actionOn('observe_placement', wrongUrl, observation))).data.submissions[0];
+  assert.equal(rechecked.status, 'approved');
+  assert.deepEqual(rechecked.decision, approved.decision);
+  assert.equal(rechecked.placement.followups[0].resolutionId, rechecked.placement.observations[2].id);
+  assert.ok(rechecked.placement.followups[0].closedAt);
+  assert.deepEqual(rechecked.versions, approved.versions);
+});
