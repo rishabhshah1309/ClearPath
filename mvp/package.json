@@ -1,12 +1,14 @@
 {
   "name": "clearpath-review",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node dev.mjs",
-    "test": "node --test"
+    "build": "node scripts/build.mjs",
+    "dev": "npm run build && python3 -m clearpath.dev",
+    "test": "python3 -m unittest discover -s test -v"
   },
   "engines": { "node": "22.x" },
-  "dependencies": { "@vercel/blob": "3.0.1" }
+  "dependencies": { "react": "19.2.8", "react-dom": "19.2.8" },
+  "devDependencies": { "esbuild": "0.27.7" }
 }

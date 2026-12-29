@@ -30,16 +30,35 @@ A hold appears in ClearPath’s queue and placement record. Marketing coordinate
 
 Use **Refresh** in the other tab to check immediately. The compliance queue shows elapsed turnaround, time with compliance, and time awaiting revisions from recorded events. Guided-workspace data is synthetic. The review target is one weekday for high-priority findings and two weekdays otherwise, capped at launch date. The demo calendar uses Pacific time and skips weekends.
 
+## Source layout
+
+Each workflow module has a React folder and a Python file. The React components render the forms, queues, and records. Python validates inputs and enforces role, version, approval, and placement transitions.
+
+| Module | React | Python |
+|---|---|---|
+| Intake | [intake/](src/modules/intake/) | [intake.py](clearpath/modules/intake.py) |
+| Queue and routing | [queue/](src/modules/queue/) | [queue.py](clearpath/modules/queue.py) |
+| Preflight | [preflight/](src/modules/preflight/) | [preflight.py](clearpath/modules/preflight.py) |
+| Review feedback | [feedback/](src/modules/feedback/) | [feedback.py](clearpath/modules/feedback.py) |
+| Revisions and version comparison | [versions/](src/modules/versions/) | [versions.py](clearpath/modules/versions.py) |
+| Approval and audit | [approval/](src/modules/approval/) | [approval.py](clearpath/modules/approval.py) |
+| Affiliate checks, holds, and remediation | [affiliate/](src/modules/affiliate/) | [affiliate.py](clearpath/modules/affiliate.py) |
+
+[App.jsx](src/App.jsx) manages role sessions and navigation. [workspace.py](api/workspace.py) exposes the API through [service.py](clearpath/service.py). [workflow.py](clearpath/workflow.py) dispatches commands, and [storage.py](clearpath/storage.py) handles persistence.
+
+The workspace design takes its layout cues from [Hallmark’s Dusk theme](https://www.usehallmark.com/themes/dusk/).
+
 ## Build and run
 
-Node.js 22 is the deployment runtime. From this directory:
+Use Node.js 22 for the React build and Python 3.12 or later for the API. From this directory:
 
 ```sh
+npm ci
 npm test
 npm run dev
 ```
 
-The local server holds demo data in memory. The hosted application uses a private Vercel Blob store. Vercel builds this directory as its project root, serves `public/`, and runs the workspace function in `api/`.
+Open [localhost:4173](http://localhost:4173). The local Python server stores demo workspaces in memory. Vercel builds this directory as the project root, serves the React build in `dist/`, and runs the Python function at `/api/workspace`. The hosted app uses the private store connected through `BLOB_READ_WRITE_TOKEN`.
 
 - Each workspace link grants a single role for seven days. The secret moves from the URL fragment into the tab’s session storage. Only its digest is stored on the server.
 - Version snapshots and the approval are retained as separate records within a submission. Conditional storage writes reject stale concurrent changes. Each mutation carries a request ID for retries.

@@ -1,0 +1,91 @@
+import { createContext, useContext, useState } from 'react';
+import { statusInfo, textFields } from './shared.js';
+
+const paths = {
+  shield: 'M12 3 4 6v5c0 5 3 8 8 10 5-2 8-5 8-10V6z M8 12l3 3 5-6',
+  queue: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
+  file: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h8',
+  arrow: 'M4 12h15m-6-6 6 6-6 6', back: 'M20 12H5m6 6-6-6 6-6', plus: 'M12 5v14M5 12h14',
+  clock: 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zm0 4v5l3 2', check: 'm5 12 4 4L19 6',
+  chat: 'M20 11a7 7 0 0 1-7 7H8l-4 3v-6a7 7 0 0 1-1-4 7 7 0 0 1 7-7h3a7 7 0 0 1 7 7z',
+  compare: 'M3 5h18v14H3zM12 5v14M6 10h3m6 0h3m-12 4h3m6 0h3',
+  refresh: 'M3 10a9 9 0 1 1 2 7m-2-7V4m0 6h6',
+  copy: 'M8 8h12v12H8z M16 8V6c0-1-1-2-2-2H6C5 4 4 5 4 6v8c0 1 1 2 2 2h2',
+  link: 'M10 13a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-2 2m2 5a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l2-2',
+  download: 'M12 3v12m-4-4 4 4 4-4M5 17v4h14v-4', flag: 'M5 21V4m0 1c5-5 9 5 14 0v10c-5 5-9-5-14 0',
+};
+
+export const WorkspaceUi = createContext(null);
+export const useWorkspaceUi = () => useContext(WorkspaceUi);
+export function Icon({ name }) {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>;
+}
+export function Button({ children, glyph, variant = 'primary', type = 'button', ...props }) {
+  const { busy } = useWorkspaceUi();
+  return <button type={type} className={'button ' + variant} disabled={busy} {...props}>{glyph && <Icon name={glyph} />}{children}</button>;
+}
+export function Back({ children, onClick }) {
+  return <Button className="back" glyph="back" onClick={onClick}>{children}</Button>;
+}
+export function Refresh({ variant = 'secondary' }) {
+  const { refresh } = useWorkspaceUi();
+  return <Button glyph="refresh" variant={variant} onClick={() => refresh(true)}>Refresh</Button>;
+}
+export function Intro({ kicker, title, detail, children }) {
+  return <header className="intro"><div>{kicker && <div className="eyebrow">{kicker}</div>}<h1>{title}</h1><p>{detail}</p></div><div className="intro-actions">{children}</div></header>;
+}
+export function Panel({ title, children }) {
+  return <section className="panel"><div className="panel-head"><h2>{title}</h2></div><div className="panel-body">{children}</div></section>;
+}
+export function Badge({ color, children }) {
+  return <span className={'badge ' + color}>{children}</span>;
+}
+export function Status({ item }) {
+  const [label, color] = statusInfo[item.status];
+  return <Badge color={color}>{label}</Badge>;
+}
+export function Copy({ children }) {
+  return <div className="copy">{children}</div>;
+}
+export function Term({ label, children }) {
+  return <div><dt>{label}</dt><dd>{children || '—'}</dd></div>;
+}
+export function Field({ label, name, value = '', rows, options, required = false, type = 'text', limit, ...props }) {
+  const common = { name, required, defaultValue: value, ...props };
+  return <label>{label}{options ? <select {...common}>{options.map(option => <option key={option}>{option}</option>)}</select>
+    : rows ? <textarea {...common} rows={rows} maxLength={limit || 1600} />
+    : <input {...common} type={type} maxLength={limit || 140} />}</label>;
+}
+export function Notice({ tone = 'warn', className = '', children }) {
+  return <div className={['notice-box', tone, className].join(' ')}><Icon name={tone === 'clear' ? 'check' : 'flag'} /><div>{children}</div></div>;
+}
+export function ProofField({ previous, label = 'Creative proof (optional)' }) {
+  return <><label>{label}<input name="proofFile" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" />
+    <small>PDF, PNG or JPEG up to 2 MB.</small></label>
+    {previous && <label className="check-field"><input name="keepProof" type="checkbox" />Keep the previous proof if no replacement is selected</label>}</>;
+}
+export function Proof({ proof }) {
+  const { openProof } = useWorkspaceUi();
+  if (!proof) return null;
+  return <div className="proof-row"><div><strong>{proof.name}</strong><small>{Math.max(1, Math.ceil(proof.size / 1024))} KB · Saved with this version</small></div>
+    <div className="form-actions">{proof.type.startsWith('image/') && <Button glyph="file" variant="secondary" onClick={() => openProof(proof.id, true)}>View proof</Button>}
+      <Button glyph="download" variant="secondary" onClick={() => openProof(proof.id, false)}>Download proof</Button></div></div>;
+}
+export function ActionRow({ label, glyph = 'arrow', error, children }) {
+  return <div className="form-end"><p className="form-error" role="alert">{error}</p>{children}
+    <Button type="submit" glyph={glyph}>{label}</Button></div>;
+}
+export function CommandForm({ action, item, label, glyph, children }) {
+  const [error, setError] = useState('');
+  const { mutate } = useWorkspaceUi();
+  async function submit(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const input = textFields(form);
+    if (form.elements.confirmed) input.confirmed = form.elements.confirmed.checked;
+    if (action === 'revise') input.keepProof = Boolean(form.elements.keepProof?.checked);
+    setError('');
+    try { await mutate(action, item, input, form); } catch (failure) { setError(failure.message); }
+  }
+  return <form className="fields stack" onSubmit={submit}>{children}<ActionRow label={label} glyph={glyph} error={error} /></form>;
+}
