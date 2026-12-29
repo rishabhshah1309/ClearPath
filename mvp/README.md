@@ -10,7 +10,7 @@ ClearPath Review is a shared marketing compliance workspace for a fictional cons
 
 Name the workspace and its two leads, then save their private access links separately. Marketing can submit PDF, PNG, or JPEG creative files up to 2 MB with the exact copy and supporting evidence. Each version retains its linked file. From the submitted record, choose **Open in Compliance** to open the same submission with Compliance access. **Copy review link** shares the record address without the role credential. A recipient without that role's access will be prompted for their access link.
 
-**Quick evaluator path.** Select **Start guided demo**, open the two role links, and choose **Open guided case** in Compliance. The three sample cases cover an affiliate loan landing page, a credit card email, and a mortgage guide. Try the payment finding in the loan case. Keep the existing Marketing and Compliance tabs open to see each handoff.
+**Two-tab demo.** On the [demo setup page](https://clearpath-review-rose.vercel.app/demo), select **Start guided demo**, open the two role links, and choose **Open guided case** in Compliance. The three sample cases cover an affiliate loan landing page, a credit card email, and a mortgage guide. Try the payment finding in the loan case. Keep the existing Marketing and Compliance tabs open to see each handoff.
 
 ## Fast evaluator path
 

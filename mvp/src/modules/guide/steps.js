@@ -167,9 +167,9 @@ export function plan(ctx) {
     note('Record the rationale', 'Explain how the latest creative, evidence and placement support your decision.'),
     step('[name=confirmed]', 'Confirm your review', 'Check the box only after personally verifying this version and its evidence.'),
     submit('Record approval', 'Choose Approve version ' + version.number + ' only if ready. ClearPath keeps an audit record of this decision.'));
-  const ai = version.aiPreflight?.findings?.length ? link('ai-change', 'Review an AI suggestion',
+  const ai = version.aiPreflight?.findings?.some(f=>!['verified','dismissed'].includes(version.aiDispositions?.[f.id]?.outcome)) ? link('ai-change', 'Review an AI suggestion',
     'Check the excerpt against the actual file or copy. Choose Request revision to edit a suggested fix, then send it to Marketing.') : null;
-  if(!open.length && version.aiPreflight?.findings?.some(f=>!['verified','dismissed'].includes(version.aiDispositions?.[f.id]?.outcome)))
+  if(!open.length && ai)
     return task('Review AI findings',checkRevision,link('ai-disposition','Record a disposition','Verify or dismiss each suggestion with evidence. Accept any issue that still needs a fix and request changes.'),ai);
   return open.length ? task('Resolve the findings', checkRevision, findings,
     link('finding-change', 'Request a change', guided ? 'Select Request change on the payment finding to carry the cited excerpt into the feedback form.' : 'Select Request change on the relevant finding to ask Marketing for a correction.'),

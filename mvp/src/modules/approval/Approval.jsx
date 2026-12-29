@@ -39,7 +39,7 @@ function ApproveForm({ item, version }) {
     <Field label="Approval valid through (optional, Pacific time)" type="date" min={item.launch} name="validThrough"/>
     <DecisionReminder version={version} />
     <Field label="Approval rationale" name="note" required rows={3} autoFocus />
-    <label className="check-field"><input name="confirmed" type="checkbox" required />I reviewed version {version.number}, its evidence, and its intended placement.</label>
+    <label className="check-field"><input name="confirmed" type="checkbox" required />I reviewed version {version.number}, its evidence, {version.number>1 && 'the prior change requests, '}and its intended placement.</label>
   </CommandForm></Panel>;
 }
 export default function Submission({ item, role, go, handoff }) {

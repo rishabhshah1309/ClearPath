@@ -8,7 +8,7 @@ import test_workflow as workflow
 from test_workflow import DRAFT, CORRECTED
 from test_ai_review import response, FINDING
 from clearpath.common import AppError
-from clearpath.modules import ai_review
+from clearpath.modules import ai_review, ai_preflight
 
 PROOF = dict(FINDING, source="proof", title="Approval guarantee", quote="Guaranteed in 60 seconds.",
              why="Decisions depend on underwriting.", fix="Remove the approval guarantee.", reference="evidence")
@@ -31,6 +31,16 @@ class PreflightTests(unittest.TestCase):
     def upload(self, user, pdf=False):
         data = base64.b64encode(b"%PDF-1.4 demo" if pdf else b"\x89PNG\r\n\x1a\nimage").decode()
         return self.send(user, dict(action="attach_proof", name="ad.pdf" if pdf else "ad.png", data=data), status=201)["id"]
+
+    def test_freeform_model_answer_cannot_contradict_structured_counts(self):
+        self.provider.return_value = response(findings=[], answer="One actionable issue remains.")
+        result = self.send(self.marketing, dict(DRAFT, action="preflight"))["aiPreflight"]
+        self.assertEqual(result["summarySource"], "findings")
+        self.assertIn("No AI suggestions", result["summary"])
+        result["comparison"] = dict(before=1, rows=[dict(status="resolved")])
+        self.assertEqual(ai_preflight.finding_summary(result), "Compared with v1 · 1 resolved")
+        result["comparison"]["rows"].extend(dict(status=k) for k in ("new", "outstanding", "unverified", "new"))
+        self.assertEqual(ai_preflight.finding_summary(result), "Compared with v1 · 1 outstanding · 2 new · 1 to verify · 1 resolved")
 
     def test_pdf_preview_to_live_revision_and_version_history(self):
         keys = self.send(None, dict(action="create", mode="live", name="Review"), status=201)

@@ -2,6 +2,7 @@
 import hashlib
 import logging
 import re
+from collections import Counter
 from datetime import timedelta
 from uuid import uuid4
 
@@ -42,9 +43,24 @@ def resolve(store, workspace, now, scope, ticket):
     return data["report"]
 
 
+def finding_summary(report):
+    """Build reviewer-facing counts from the exact rows used in the comparison."""
+    comparison = report.get("comparison")
+    if comparison:
+        counts = Counter(row["status"] for row in comparison["rows"])
+        if not counts:
+            return "No comparison findings. Verify the revised creative and evidence manually."
+        labels = (("outstanding", "outstanding"), ("new", "new"), ("unverified", "to verify"), ("resolved", "resolved"))
+        return "Compared with v{} · ".format(comparison["before"]) + " · ".join(
+            f"{counts[key]} {label}" for key, label in labels if counts[key])
+    if not report["findings"]:
+        return "No AI suggestions returned. Check the source material before deciding."
+    return "Check each suggestion against the original creative and offer evidence."
+
+
 def report_for(result, now):
     return {"state": "complete", "model": result["model"], "at": timestamp(now),
-            "includedProof": result["includedProof"], "summary": result["answer"],
+            "includedProof": result["includedProof"],
             "findings": [{**issue, "id": "ai-" + str(i)} for i, issue in enumerate(result["findings"], 1)]}
 
 
@@ -102,6 +118,8 @@ def prepare(store, budget_store, workspace, user, command, now):
         report = {"state": "unavailable", "message": "AI review could not finish.", "at": timestamp(now), "findings": []}
     if previous:
         report["comparison"] = comparison.compare(previous, draft, prior, report, assessments)
+    if report["state"] == "complete":
+        report.update(summary=finding_summary(report), summarySource="findings")
     return {**response, "aiPreflight": report, "preflightId": stage(store, workspace, now, scope, report)}
 
 

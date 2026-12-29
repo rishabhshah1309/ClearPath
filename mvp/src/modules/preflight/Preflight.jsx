@@ -30,8 +30,7 @@ export function AIReport({ report, item, actionable }) {
     <div className="ai-summary"><Icon name="sparkle" /><strong>AI preflight</strong>
       <Badge color={count ? 'amber' : 'teal'}>{count ? count + (count === 1 ? ' suggestion' : ' suggestions') : 'No suggestions'}</Badge></div>
     <small>{report.includedProof ? 'Copy + attachment' : 'Copy only'} · {report.model} · {timestamp(report.at)}</small>
-    <p>{report.summary}</p>
-    {count > 0 && <small>Advisory · Verify against the original before acting.</small>}
+    <p>{report.summarySource==='findings' ? report.summary : 'Verify the results against the original creative and evidence.'}</p>
     <AIList report={report} item={item} actionable={actionable} />
   </section>;
 }
