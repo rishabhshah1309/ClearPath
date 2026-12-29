@@ -17,6 +17,8 @@ const POLICY_VERSION = 'CP-2026.12';
 const BUSINESS_ZONE = 'America/Los_Angeles';
 const calendar = new Intl.DateTimeFormat('en-CA', { timeZone: BUSINESS_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' });
 const severityOf = id => id === 'card' ? 'Review' : 'High';
+const REMEDIATION_ACTIONS = ['observe_placement', 'hold_placement', 'submit_correction', 'verify_correction', 'release_hold'];
+const normalizeCopy = text => text.replace(/\s+/g, ' ').trim();
 
 function readText(input, label, limit, required = true) {
   if (input == null && !required) return '';
@@ -136,41 +138,98 @@ function recordDisposition(item, version, command, at) {
   item.activity.at(-1).disposition = record;
 }
 
-function checkPlacement(item, command, at) {
+function placementMatches(item, approved, content) {
+  return { matchesCopy: normalizeCopy(content.copy) === normalizeCopy(approved.copy), matchesPlacement: content.url === item.url };
+}
+
+function recordObservation(item, approved, command, at, followup, correction) {
+  const observations = item.placement.observations;
+  if (observations.length >= 16) throw new AppError(409, 'This demo submission has reached its placement check limit.');
+  const observed = { url: url(command.url, true), copy: readText(command.copy, 'the observed affiliate copy', 5000) };
+  const note = readText(command.note, correction ? 'the verification rationale' : 'the observation note', 800, Boolean(correction));
+  const observation = { id: randomUUID(), at, by: 'compliance', approvedVersion: approved.number, ...observed, note,
+    ...placementMatches(item, approved, observed), caseRef: followup?.reference ?? null, correctionId: correction?.id ?? null };
+  observations.push(observation);
+  return observation;
+}
+
+function handlePlacement(item, command, at) {
   if (item.channel !== 'Affiliate' || item.status !== 'approved' || !item.decision) {
-    throw new AppError(409, 'Choose an approved affiliate submission to record a placement check.');
+    throw new AppError(409, 'Choose an approved affiliate submission.');
   }
   const approved = item.versions.find(version => version.number === item.decision.version);
-  const observedUrl = url(command.url, true);
-  const copy = readText(command.copy, 'the observed affiliate copy', 5000);
-  const note = readText(command.note, 'the observation note', 800, false);
-  const normalize = text => text.replace(/\s+/g, ' ').trim();
-  const matchesCopy = normalize(copy) === normalize(approved.copy);
-  const matchesPlacement = observedUrl === item.url;
-  const observation = { id: randomUUID(), at, by: 'compliance', approvedVersion: approved.number,
-    url: observedUrl, copy, note, matchesCopy, matchesPlacement };
   item.placement ??= { observations: [], followups: [] };
-  const { observations, followups } = item.placement;
-  if (observations.length >= 16) throw new AppError(409, 'This demo submission has reached its placement check limit.');
-  observations.push(observation);
-
-  const open = followups.find(followup => !followup.closedAt);
-  if (!matchesCopy || !matchesPlacement) {
-    if (!open) {
+  const { followups } = item.placement;
+  const followup = followups.find(entry => !entry.closedAt);
+  if (command.action === 'observe_placement') {
+    const observed = recordObservation(item, approved, command, at, followup);
+    if (observed.matchesCopy && observed.matchesPlacement) {
+      append(item, followup ? 'Matching placement observed · ' + followup.reference : 'Affiliate placement verified', 'compliance', approved.number, at);
+    } else if (!followup) {
       const reference = item.reference + '-F' + (followups.length + 1);
-      followups.push({ reference, observationId: observation.id, approvedVersion: approved.number,
-        owner: 'marketing', openedAt: at, closedAt: null, resolutionId: null });
+      observed.caseRef = reference;
+      followups.push({ reference, observationId: observed.id, approvedVersion: approved.number, owner: 'compliance',
+        stage: 'awaiting_hold', openedAt: at, closedAt: null, resolutionId: null, hold: null, corrections: [] });
       append(item, 'Affiliate discrepancy opened · ' + reference, 'compliance', approved.number, at);
+    } else if (followup.stage === 'ready_for_release') {
+      followup.stage = 'awaiting_correction';
+      followup.owner = 'marketing';
+      followup.resolutionId = null;
+      append(item, 'New discrepancy blocked hold release · ' + followup.reference, 'compliance', approved.number, at);
     } else {
-      append(item, 'Affiliate discrepancy observed · ' + open.reference, 'compliance', approved.number, at);
+      append(item, 'Affiliate discrepancy observed · ' + followup.reference, 'compliance', approved.number, at);
     }
     return;
   }
-  if (open) {
-    open.closedAt = at;
-    open.resolutionId = observation.id;
-    append(item, 'Affiliate follow-up resolved · ' + open.reference, 'compliance', approved.number, at);
-  } else append(item, 'Affiliate placement verified', 'compliance', approved.number, at);
+
+  if (!followup || followup.reference !== command.caseRef) throw new AppError(409, 'This remediation case is no longer active.');
+  const stage = followup.stage ?? 'awaiting_hold';
+  if (command.action === 'hold_placement') {
+    if (stage !== 'awaiting_hold' || followup.hold) throw new AppError(409, 'This placement already has a hold.');
+    const reason = readText(command.note, 'a reason for the hold', 800);
+    followup.hold = { placedAt: at, placedBy: 'compliance', reason, releasedAt: null };
+    followup.corrections ??= [];
+    followup.stage = 'awaiting_correction';
+    followup.owner = 'marketing';
+    append(item, 'Placement hold applied · ' + followup.reference, 'compliance', approved.number, at);
+    return;
+  }
+
+  if (!followup.hold || followup.hold.releasedAt) throw new AppError(409, 'Apply a placement hold before continuing remediation.');
+  if (command.action === 'submit_correction') {
+    if (stage !== 'awaiting_correction') throw new AppError(409, 'This case is not waiting for a marketing correction.');
+    if (followup.corrections.length >= 8) throw new AppError(409, 'This demo case has reached its correction limit.');
+    followup.corrections.push({ id: randomUUID(), by: 'marketing', at, approvedVersion: approved.number,
+      url: url(command.url, true), copy: readText(command.copy, 'the corrected affiliate copy', 5000),
+      note: readText(command.note, 'a summary of the correction', 800), proof: command.proof ?? null });
+    followup.stage = 'awaiting_verification';
+    followup.owner = 'compliance';
+    append(item, 'Marketing correction submitted · ' + followup.reference, 'marketing', approved.number, at);
+    return;
+  }
+
+  const correction = followup.corrections.at(-1);
+  if (!correction || correction.id !== command.correctionId) throw new AppError(409, 'Select the latest submitted correction.');
+  if (command.action === 'verify_correction') {
+    if (stage !== 'awaiting_verification') throw new AppError(409, 'This correction is no longer awaiting verification.');
+    const observed = recordObservation(item, approved, command, at, followup, correction);
+    const submitted = placementMatches(item, approved, correction);
+    observed.correctionMatches = submitted.matchesCopy && submitted.matchesPlacement;
+    const verified = observed.matchesCopy && observed.matchesPlacement && observed.correctionMatches;
+    followup.stage = verified ? 'ready_for_release' : 'awaiting_correction';
+    followup.owner = verified ? 'compliance' : 'marketing';
+    followup.resolutionId = verified ? observed.id : null;
+    append(item, (verified ? 'Correction verified · ' : 'Correction returned to Marketing · ') + followup.reference, 'compliance', approved.number, at);
+    return;
+  }
+  if (stage !== 'ready_for_release' || !followup.resolutionId) throw new AppError(409, 'Verify the latest correction before releasing the hold.');
+  followup.hold.releaseReason = readText(command.note, 'a reason for the release', 800);
+  followup.hold.releasedBy = 'compliance';
+  followup.hold.releasedAt = at;
+  followup.stage = 'closed';
+  followup.owner = null;
+  followup.closedAt = at;
+  append(item, 'Placement hold released · ' + followup.reference, 'compliance', approved.number, at);
 }
 
 export function apply(workspace, role, command, now = new Date()) {
@@ -191,8 +250,11 @@ export function apply(workspace, role, command, now = new Date()) {
     return item.id;
   }
 
-  if (!['claim', 'request_changes', 'revise', 'approve', 'observe_placement', 'finding_disposition'].includes(action)) throw new AppError(400, 'Unknown workflow action.');
-  requireRole(role, action === 'revise' ? 'marketing' : 'compliance');
+  const placementAction = REMEDIATION_ACTIONS.includes(action);
+  if (!placementAction && !['claim', 'request_changes', 'revise', 'approve', 'finding_disposition'].includes(action)) {
+    throw new AppError(400, 'Unknown workflow action.');
+  }
+  requireRole(role, ['revise', 'submit_correction'].includes(action) ? 'marketing' : 'compliance');
   const item = workspace.submissions.find(record => record.id === command.id);
   if (!item) throw new AppError(404, 'Submission unavailable.');
   const current = item.versions.at(-1);
@@ -246,7 +308,7 @@ export function apply(workspace, role, command, now = new Date()) {
     item.status = 'approved';
     append(item, 'Approved', role, current.number, at);
   }
-  if (action === 'observe_placement') checkPlacement(item, command, at);
+  if (placementAction) handlePlacement(item, command, at);
   item.revision++;
   return item.id;
 }

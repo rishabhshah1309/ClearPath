@@ -113,7 +113,9 @@ export function makeHandler(store, clock = () => new Date()) {
         const role = authorizedRole(workspace, key, now);
         const proofId = new URL(request.url).searchParams.get('proof');
         if (proofId) {
-          if (!proofIdPattern.test(proofId) || !workspace.submissions.some(item => item.versions.some(version => version.proof?.id === proofId))) {
+          const linked = workspace.submissions.some(item => item.versions.some(version => version.proof?.id === proofId) ||
+            item.placement?.followups.some(followup => followup.corrections?.some(correction => correction.proof?.id === proofId)));
+          if (!proofIdPattern.test(proofId) || !linked) {
             throw new AppError(404, 'Creative proof unavailable.');
           }
           const proof = await store.readProof(id, proofId);
@@ -160,7 +162,7 @@ export function makeHandler(store, clock = () => new Date()) {
           if (replay.hash !== commandHash) throw new AppError(409, 'This request ID was used for a different action.');
           return json(view(workspace, role, replay.selectedId));
         }
-        if (command.proofId && !proof && ['submit', 'revise'].includes(command.action)) {
+        if (command.proofId && !proof && ['submit', 'revise', 'submit_correction'].includes(command.action)) {
           if (role !== 'marketing') throw new AppError(403, 'Marketing can attach creative proofs.');
           if (typeof command.proofId !== 'string' || !proofIdPattern.test(command.proofId)) throw new AppError(422, 'Choose a valid creative proof.');
           const uploaded = await store.readProof(id, command.proofId);

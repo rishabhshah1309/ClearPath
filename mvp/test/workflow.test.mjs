@@ -95,7 +95,7 @@ test('requires a valid role link and isolates workspaces', async () => {
   assert.equal((await run(first.marketing)).status, 401);
 });
 
-test('draft checks create no queue record and affiliate checks preserve the approval', async () => {
+test('draft checks and placement remediation protect the approved snapshot', async () => {
   const run = harness(makeHandler(memoryStore()));
   const { marketing, compliance } = (await run(null, null, { action: 'create' })).data;
   const preview = { ...draft, action: 'preflight' };
@@ -126,7 +126,8 @@ test('draft checks create no queue record and affiliate checks preserve the appr
     ...observation, copy: 'Different affiliate text.', note: 'Observed a copy change.'
   }))).data.submissions[0];
   const [followup] = mismatch.placement.followups;
-  assert.equal(followup.owner, 'marketing');
+  assert.equal(followup.owner, 'compliance');
+  assert.equal(followup.stage, 'awaiting_hold');
   assert.equal(followup.reference, 'CP-101-F1');
   assert.equal(followup.closedAt, null);
   assert.equal(mismatch.placement.observations[0].matchesPlacement, true);
@@ -143,10 +144,50 @@ test('draft checks create no queue record and affiliate checks preserve the appr
   assert.equal(wrongUrl.placement.followups[0].closedAt, null);
   const rechecked = (await run(compliance, null, actionOn('observe_placement', wrongUrl, observation))).data.submissions[0];
   assert.equal(rechecked.status, 'approved');
-  assert.deepEqual(rechecked.decision, approved.decision);
-  assert.equal(rechecked.placement.followups[0].resolutionId, rechecked.placement.observations[2].id);
-  assert.ok(rechecked.placement.followups[0].closedAt);
-  assert.deepEqual(rechecked.versions, approved.versions);
+  assert.equal(rechecked.placement.followups[0].closedAt, null);
+
+  const caseRef = followup.reference;
+  const useCase = (action, item, extra = {}) => actionOn(action, item, { caseRef, ...extra });
+  const submitCorrection = { ...observation, note: 'Restored the approved affiliate copy.' };
+  assert.equal((await run(marketing, null, useCase('submit_correction', rechecked, submitCorrection))).status, 409);
+  assert.equal((await run(marketing, null, useCase('hold_placement', rechecked, { note: 'Pause unapproved placement.' }))).status, 403);
+  assert.equal((await run(compliance, null, useCase('hold_placement', rechecked))).status, 422);
+  const held = (await run(compliance, null, useCase('hold_placement', rechecked, { note: 'Pause unapproved placement.' }))).data.submissions[0];
+  assert.equal(held.placement.followups[0].stage, 'awaiting_correction');
+  assert.equal(held.placement.followups[0].owner, 'marketing');
+  assert.equal(held.placement.followups[0].hold.releasedAt, null);
+  assert.equal((await run(compliance, null, useCase('submit_correction', held, submitCorrection))).status, 403);
+  const sent = (await run(marketing, null, useCase('submit_correction', held, submitCorrection))).data.submissions[0];
+  const correction = sent.placement.followups[0].corrections[0];
+  const verify = { ...observation, note: 'Compared observed URL and copy to the approval.', correctionId: correction.id };
+  const release = { note: 'Verified the latest marketing correction.', correctionId: correction.id };
+  assert.equal((await run(compliance, null, useCase('release_hold', sent, release))).status, 409);
+  assert.equal((await run(marketing, null, useCase('verify_correction', sent, verify))).status, 403);
+  assert.equal((await run(compliance, null, useCase('verify_correction', sent, { ...verify, correctionId: 'wrong-version' }))).status, 409);
+  const returned = (await run(compliance, null, useCase('verify_correction', sent, {
+    ...verify, copy: 'Publisher still displays the previous copy.'
+  }))).data.submissions[0];
+  assert.equal(returned.placement.followups[0].stage, 'awaiting_correction');
+  assert.equal(returned.placement.followups[0].hold.releasedAt, null);
+  const resent = (await run(marketing, null, useCase('submit_correction', returned, {
+    ...submitCorrection, note: 'The affiliate republished the correction.'
+  }))).data.submissions[0];
+  const latestCorrection = resent.placement.followups[0].corrections.at(-1);
+  const verified = (await run(compliance, null, useCase('verify_correction', resent, {
+    ...verify, correctionId: latestCorrection.id
+  }))).data.submissions[0];
+  assert.equal(verified.placement.followups[0].stage, 'ready_for_release');
+  assert.equal(verified.placement.followups[0].hold.releasedAt, null);
+  assert.equal((await run(marketing, null, useCase('release_hold', verified, { ...release, correctionId: latestCorrection.id }))).status, 403);
+  assert.equal((await run(compliance, null, useCase('release_hold', verified, release))).status, 409);
+  const released = (await run(compliance, null, useCase('release_hold', verified, { ...release, correctionId: latestCorrection.id }))).data.submissions[0];
+  const closed = (await run(marketing)).data.submissions[0].placement.followups[0];
+  assert.equal(closed.stage, 'closed');
+  assert.equal(closed.hold.releasedBy, 'compliance');
+  assert.ok(closed.hold.releasedAt);
+  assert.equal(closed.resolutionId, verified.placement.observations.at(-1).id);
+  assert.deepEqual(released.decision, approved.decision);
+  assert.deepEqual(released.versions, approved.versions);
 });
 
 test('guided demo has realistic mixed queue states and review targets', async () => {
