@@ -9,14 +9,17 @@ from clearpath.service import create_app
 from clearpath.storage import MemoryStore
 
 dist = Path(__file__).resolve().parent.parent / "dist"
-api = create_app(MemoryStore())
+api = create_app(MemoryStore(), live_store=MemoryStore())
 
 
 def app(environ, start_response):
     path = environ.get("PATH_INFO", "/")
     if path == "/api/workspace":
         return api(environ, start_response)
-    file = (dist / (path.lstrip("/") or "index.html")).resolve()
+    entry = path.strip("/")
+    if entry in {"", "demo", "demo/marketing", "demo/compliance", "live", "live/marketing", "live/compliance"}:
+        entry = "index.html"
+    file = (dist / entry).resolve()
     if not file.is_relative_to(dist) or not file.is_file():
         start_response("404 Not Found", [("Content-Type", "text/plain")])
         return [b"Not found"]

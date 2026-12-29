@@ -4,11 +4,13 @@ import json
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 from wsgiref.util import setup_testing_defaults
 
 from clearpath.service import create_app
-from clearpath.storage import MemoryStore
+from clearpath.storage import BlobStore, MemoryStore
 
 DRAFT = {
     "action": "submit", "title": "Personal loan landing page", "product": "Personal loan", "channel": "Affiliate",
@@ -22,7 +24,9 @@ CORRECTED = "Explore personal loans. We may earn a commission if you apply."
 class WorkspaceTests(unittest.TestCase):
     def setUp(self):
         self.now = datetime(2027, 1, 1, 12, tzinfo=UTC)
-        self.app = create_app(MemoryStore(), lambda: self.now)
+        self.demo_store = MemoryStore()
+        self.live_store = MemoryStore()
+        self.app = create_app(self.demo_store, lambda: self.now, live_store=self.live_store)
         self.keys = self.send(None, {"action": "create"}, status=201)
         self.marketing = self.keys["marketing"]
         self.compliance = self.keys["compliance"]
@@ -161,3 +165,50 @@ class WorkspaceTests(unittest.TestCase):
         self.send(self.marketing, {**DRAFT, "proofId": proof["id"]})
         self.assertEqual(self.send(self.compliance, query=query)["data"], data)
         self.send(guide["compliance"], query=query, status=404)
+
+
+    def test_live_items_and_creative_files_survive_demo_expiry(self):
+        self.send(None, {"action": "create", "mode": "live", "sample": True}, status=422)
+        live = self.send(None, {"action": "create", "mode": "live", "name": "Brand team"}, status=201)
+        self.assertIsNone(live["expiresAt"])
+        self.assertEqual(self.send(live["compliance"])["submissions"], [])
+        self.send("live." + self.marketing, status=401)
+        self.send(live["marketing"].removeprefix("live."), status=401)
+
+        data = base64.b64encode(b"%PDF-1.7 sample").decode()
+        proof = self.send(live["marketing"], {"action": "attach_proof", "name": "Creative.pdf", "data": data}, status=201)
+        proof_query = "proof=" + proof["id"]
+        self.send(live["compliance"], status=404, query=proof_query)
+        self.send(self.compliance, status=404, query=proof_query)
+        self.send(self.marketing, {**DRAFT, "proofId": proof["id"]}, status=422)
+
+        draft = {**DRAFT, "proofId": proof["id"], "requestId": str(uuid4())}
+        item = self.item(self.send(live["marketing"], draft))
+        self.now += timedelta(days=30)
+        self.app = create_app(self.demo_store, lambda: self.now, live_store=self.live_store)
+        self.send(self.compliance, status=401)
+        recovered = self.send(live["compliance"])
+        self.assertEqual(recovered["mode"], "live")
+        self.assertEqual(recovered["name"], "Brand team")
+        self.assertEqual(recovered["submissions"][0]["id"], item["id"])
+        self.assertEqual(self.send(live["compliance"], query=proof_query)["data"], data)
+        self.transition(live["marketing"], "claim", item, status=403)
+        self.transition(live["compliance"], "claim", item)
+        self.assertEqual(self.send(live["marketing"], draft)["submissions"][0]["status"], "in_review")
+
+    def test_private_blob_paths_and_live_retention_headers(self):
+        record = {"expiresAt": None}
+        proof = {"id": "proof-id", "name": "creative.pdf"}
+        live = BlobStore(live=True)
+        with patch.object(live, "_request", return_value=({}, None)) as request:
+            live.create("work-id", record)
+            live.create_proof("work-id", proof, None)
+            live.retain_proof("work-id", proof)
+            live.replace("work-id", record, "etag")
+        writes = [(parse_qs(urlsplit(call.args[0]).query)["pathname"][0], call.args[3])
+                  for call in request.call_args_list]
+        self.assertEqual([path for path, _ in writes], ["live/workspaces/work-id.json", "live/uploads/work-id/proof-id.json",
+                                                       "live/proofs/work-id/proof-id.json", "live/workspaces/work-id.json"])
+        self.assertEqual([headers.get("x-ttl-days") for _, headers in writes], [None, "1", None, None])
+        self.assertTrue(all(headers["x-vercel-blob-access"] == "private" for _, headers in writes))
+        self.assertEqual(writes[-1][1]["x-if-match"], "etag")

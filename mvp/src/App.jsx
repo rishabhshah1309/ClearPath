@@ -5,29 +5,10 @@ import Submission from './modules/approval/Approval.jsx';
 import { Compare, Revise } from './modules/versions/Versions.jsx';
 import { Placement, Placements } from './modules/affiliate/Affiliate.jsx';
 import { Button, Icon, WorkspaceUi } from './ui.jsx';
+import { accessUrl, clearLegacyAccess, credential, forgetAccess, pageAccess, rememberAccess } from './access.js';
+import { Handoff, Portal, RoleAccess, WorkspaceLauncher } from './WorkspaceAccess.jsx';
 import { canVerify, download, latest, openFollowup, readProof, request, roleNames } from './shared.js';
 
-const tokenKey = 'clearpath-core-session-v1';
-const pairsKey = 'clearpath-core-launcher-v1';
-function stored(key) {
-  try { return sessionStorage.getItem(key); } catch { return null; }
-}
-function save(key, value) {
-  try {
-    if (value) sessionStorage.setItem(key, value);
-    else sessionStorage.removeItem(key);
-  } catch {}
-}
-function initialToken() {
-  const joined = new URLSearchParams(location.hash.slice(1)).get('session');
-  if (!joined) return stored(tokenKey);
-  save(tokenKey, joined);
-  history.replaceState(null, '', location.pathname + location.search);
-  return joined;
-}
-function initialPairs() {
-  try { return JSON.parse(stored(pairsKey)); } catch { return null; }
-}
 const messages = {
   submit: 'Sent to Compliance.', claim: 'Review started.', request_changes: 'Sent back to Marketing.',
   revise: 'Revision sent to Compliance.', approve: 'Approval recorded.', observe_placement: 'Placement check saved.',
@@ -35,57 +16,29 @@ const messages = {
   release_hold: 'Placement hold released and remediation closed.',
 };
 const placements = ['observe_placement', 'hold_placement', 'submit_correction', 'verify_correction', 'release_hold'];
-const steps = [['file', 'Submit', 'Marketing adds creative and evidence.'], ['chat', 'Review', 'Compliance requests changes.'],
-  ['compare', 'Revise', 'Marketing submits a new version.'], ['check', 'Approve', 'Compliance records its decision.'],
-  ['link', 'Remediate', 'Compliance verifies affiliate corrections.']];
-
-function Landing({ pairs, create, error, flash }) {
-  function link(role) {
-    return location.origin + location.pathname + '#session=' + encodeURIComponent(pairs[role]);
-  }
-  async function copy(role) {
-    try { await navigator.clipboard.writeText(link(role)); flash('Session link copied.'); }
-    catch { flash('Use the Open session link to join this workspace.'); }
-  }
-  return <div className="landing"><section className="hero"><div className="hero-copy">
-    <h1>Marketing compliance review</h1>
-    <p>Move creative from submission to approval. Keep affiliate placements on hold until Compliance verifies the correction.</p>
-    {!pairs && <div className="hero-actions"><Button glyph="arrow" onClick={() => create(true)}>Start guided demo</Button>
-      <Button variant="secondary" onClick={() => create(false)}>Create blank workspace</Button></div>}
-    {error && <p className="landing-error" role="alert">{error}</p>}
-    </div><ol className="how" aria-label="Review workflow">{steps.map(([glyph, title, detail]) =>
-      <li key={title}><Icon name={glyph} /><div><strong>{title}</strong><small>{detail}</small></div></li>)}</ol></section>
-    {pairs && <><div className="role-grid">{Object.entries(roleNames).map(([role, label]) =>
-      <article className="panel role-card" key={role}><span className="callout-icon"><Icon name={role === 'marketing' ? 'file' : 'shield'} /></span>
-        <h2>{label} session</h2><p>{role === 'marketing' ? 'Submit creative and respond to review feedback.' : 'Review creative and verify affiliate corrections.'}</p>
-        <div className="form-actions"><a className="button primary" target="_blank" rel="noopener noreferrer" href={link(role)}>Open {label.toLowerCase()} <Icon name="arrow" /></a>
-          <Button glyph="copy" variant="secondary" onClick={() => copy(role)}>Copy link</Button></div>
-      </article>)}</div>
-      <p className="link-note">Open both links in separate tabs to use the same workspace. Links expire after seven days.</p>
-      <div className="form-actions"><Button variant="secondary" onClick={() => create(true)}>Start another guided demo</Button>
-        <Button variant="bare" onClick={() => create(false)}>Create blank workspace</Button></div></>}
-    <p className="link-note">Assessment workspace for fictional campaign content.</p>
-  </div>;
-}
-function Sidebar({ screen, role, workspace, go, leave }) {
+function Sidebar({ screen, role, workspace, mode, workspaceId, go, leave }) {
   const links = [
     ['queue', role === 'marketing' ? 'My submissions' : 'Review queue', 'queue', !['intake', 'placements', 'placement'].includes(screen)],
     ...(role === 'marketing' ? [['intake', 'New submission', 'plus', screen === 'intake']] : []),
     ['placements', 'Affiliate placements', 'link', ['placements', 'placement'].includes(screen)],
   ];
+  const other = role === 'marketing' ? 'compliance' : 'marketing';
   return <aside id="sidebar"><nav aria-label="Workspace">
     {links.map(([target, label, glyph, active]) => <button key={target} type="button" className={'nav-button' + (active ? ' active' : '')}
-      aria-current={active ? 'location' : undefined} onClick={() => go(target)}><Icon name={glyph} />{label}</button>)}</nav>
-    <div className="sidebar-bottom"><small>Workspace {workspace}</small><Button variant="bare" onClick={() => leave()}>Leave session</Button></div></aside>;
+      aria-current={active ? 'location' : undefined} onClick={() => go(target)}><Icon name={glyph} />{label}</button>)}
+    </nav><div className="sidebar-bottom"><strong>{workspace}</strong>
+    <a className="role-navigation" href={accessUrl(mode, other, { workspaceId })}><Icon name="arrow" />{roleNames[other]} workspace</a>
+    <a className="role-navigation" href={accessUrl(mode)}>Workspace setup</a><Button variant="bare" onClick={() => leave()}>Leave session</Button></div></aside>;
 }
 
 export default function App() {
-  const token = useRef(undefined);
-  if (token.current === undefined) token.current = initialToken();
-  const [pairs, setPairs] = useState(initialPairs);
+  const [entry] = useState(pageAccess);
+  const token = useRef(entry.token);
+  const validated = useRef(null);
+  const [links, setLinks] = useState(null);
   const [workspace, setWorkspace] = useState(null);
   const [loading, setLoading] = useState(Boolean(token.current));
-  const [route, setRoute] = useState({ screen: 'queue', id: null });
+  const [route, setRoute] = useState({ screen: entry.recordId ? 'detail' : 'queue', id: entry.recordId });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
@@ -100,6 +53,10 @@ export default function App() {
 
   function go(screen, id = null) {
     setRoute({ screen, id });
+    if (validated.current) {
+      const { mode, role, workspaceId } = validated.current;
+      history.replaceState(null, '', accessUrl(mode, role, { workspaceId, recordId: id }));
+    }
     if (main.current) main.current.focus({ preventScroll: true });
     window.scrollTo(0, 0);
   }
@@ -108,23 +65,45 @@ export default function App() {
     setToast(message);
     timer.current = setTimeout(() => setToast(''), 3900);
   }
-  function leave(message = '') {
+  function endSession(message = '') {
+    const session = validated.current;
+    if (session && token.current) forgetAccess(session.mode, session.role, token.current);
+    validated.current = null;
     token.current = null;
     pending.current = null;
-    save(tokenKey, null);
+    clearLegacyAccess();
     setWorkspace(null);
     setLoading(false);
     setError(message);
-    go('queue');
+  }
+  function leave() {
+    const mode = validated.current?.mode || entry.mode;
+    endSession();
+    location.assign(accessUrl(mode));
   }
   async function refresh(announce = false) {
     if (!token.current || locked.current || refreshing.current) return;
     const activeToken = token.current;
     refreshing.current = true;
     try {
+      const scope = credential(activeToken);
+      if (!scope || scope.mode !== entry.mode || (entry.workspaceId && scope.workspaceId !== entry.workspaceId)) {
+        endSession('Use the access link for this workspace.');
+        return;
+      }
       const next = await request(activeToken, 'GET');
       if (activeToken !== token.current || locked.current) return;
-      if (main.current?.querySelector('form')) {
+      if (entry.role && next.role !== entry.role) {
+        endSession('This link grants ' + roleNames[next.role] + ' access. Use a ' + roleNames[entry.role] + ' access link for this page.');
+        return;
+      }
+      if (!validated.current) {
+        validated.current = { ...scope, role: next.role };
+        rememberAccess(next.mode, next.role, activeToken);
+        clearLegacyAccess();
+        history.replaceState(null, '', accessUrl(next.mode, next.role, { workspaceId: scope.workspaceId, recordId: entry.recordId }));
+      }
+      if (main.current?.querySelector('form') && validated.current && main.current.querySelector('.workspace-name') === null) {
         if (announce) flash('Return to the record before refreshing an open form.');
         return;
       }
@@ -132,7 +111,7 @@ export default function App() {
       if (announce) flash('Workspace refreshed.');
     } catch (failure) {
       if (activeToken !== token.current) return;
-      if (failure.status === 401) leave(failure.message);
+      if (failure.status === 401) endSession(failure.message);
       else if (announce || loading) flash(failure.message);
     } finally {
       refreshing.current = false;
@@ -142,7 +121,7 @@ export default function App() {
 
   useEffect(() => {
     refresh();
-    const interval = setInterval(() => refresh(), 5000);
+    const interval = setInterval(() => { if (!document.hidden) refresh(); }, 5000);
     const visible = () => { if (!document.hidden) refresh(); };
     document.addEventListener('visibilitychange', visible);
     return () => {
@@ -164,22 +143,26 @@ export default function App() {
     setBusy(true);
     try { return await operation(); }
     catch (failure) {
-      if (failure.status === 401) leave(failure.message);
+      if (failure.status === 401) endSession(failure.message);
       throw failure;
     } finally {
       locked.current = false;
       setBusy(false);
     }
   }
-  async function create(sample) {
+  async function create(fields) {
     setError('');
     try {
-      await run(async () => {
-        const links = await request(null, 'POST', { action: 'create', sample });
-        setPairs(links);
-        save(pairsKey, JSON.stringify(links));
+      return await run(async () => {
+        const created = await request(null, 'POST', { action: 'create', mode: entry.mode, ...fields });
+        for (const role of Object.keys(roleNames)) rememberAccess(entry.mode, role, created[role]);
+        setLinks(created);
+        return true;
       });
-    } catch (failure) { setError(failure.message); }
+    } catch (failure) {
+      setError(failure.message);
+      return false;
+    }
   }
   function preflight(input) {
     return run(() => request(token.current, 'POST', { ...input, action: 'preflight' }));
@@ -225,36 +208,47 @@ export default function App() {
       if (preview && data.type.startsWith('image/')) setProof({ url, name: data.name });
       else download(url, data.name);
     } catch (failure) {
-      if (failure.status === 401) leave(failure.message);
+      if (failure.status === 401) endSession(failure.message);
       else flash(failure.message);
     }
   }
 
   const role = workspace?.role;
   const item = workspace?.submissions.find(entry => entry.id === route.id);
-  const guided = item && (item.id === workspace.demoId || item.title === 'Personal loan landing page');
+  const mode = workspace?.mode || entry.mode;
+  const workspaceId = validated.current?.workspaceId;
+  const guided = mode === 'demo' && item && (item.id === workspace.demoId || item.title === 'Personal loan landing page');
   const { screen } = route;
   let content;
   if (loading) content = <p role="status">Loading workspace…</p>;
   else if (!role && token.current) content = <div className="form-actions"><p>The workspace could not load.</p>
     <Button glyph="refresh" onClick={() => refresh(true)}>Try again</Button><Button variant="bare" onClick={() => leave()}>Leave session</Button></div>;
-  else if (!role) content = <Landing pairs={pairs} create={create} error={error} flash={flash} />;
-  else if (screen === 'intake' && role === 'marketing') content = <Intake back={() => go('queue')} />;
+  else if (!role && entry.role) content = <RoleAccess {...entry} error={error} />;
+  else if (!role && mode) content = <WorkspaceLauncher {...{ mode, links, create, error, flash }} />;
+  else if (!role) content = <Portal />;
+  else if (screen === 'intake' && role === 'marketing') content = <Intake demo={mode === 'demo'} back={() => go('queue')} />;
   else if (screen === 'placements') content = <Placements items={workspace.submissions} go={go} />;
   else if (screen === 'placement' && item && canVerify(item)) content = <Placement key={item.id} {...{ item, role, go, guided }} />;
   else if (screen === 'revise' && item?.status === 'changes_requested' && role === 'marketing') content = <Revise {...{ item, go, guided }} />;
   else if (screen === 'compare' && item?.versions.length > 1) content = <Compare key={item.id} {...{ item, go }} />;
-  else if (item && screen !== 'queue') content = <Submission key={item.id + ':' + item.revision} {...{ item, role, go }} />;
-  else content = <Queue workspace={workspace} go={go} />;
+  else if (item && screen !== 'queue') content = <Submission key={item.id + ':' + item.revision} {...{ item, role, go }}
+    handoff={<Handoff {...{ mode, role, workspaceId, flash }} recordId={item.id} />} />;
+  else content = <>
+    {route.id && !item && <p className="notice-box warn unavailable-record" role="status">This submission is unavailable in your workspace.</p>}
+    <Queue workspace={workspace} go={go} />
+  </>;
 
   return <WorkspaceUi.Provider value={{ busy, refresh, flash, openProof, preflight, mutate }}>
-    <header id="top"><div className="brand-area"><button className="brand brand-button" type="button" onClick={() => go('queue')}>
+    <header id="top"><div className="brand-area"><button className="brand brand-button" type="button" onClick={() => role ? go('queue') : location.assign('/')}>
       <span className="brand-mark"><Icon name="shield" /></span>ClearPath<span className="brand-light"> Financial</span></button>
       <span className="brand-separator" /><span className="brand-context">Marketing Compliance</span></div>
-      {role && <div className="top-right"><span className="avatar">{roleNames[role][0]}</span><span className="persona">
-        <strong>{roleNames[role]}</strong><small>Workspace {workspace.workspace}</small></span></div>}</header>
+      <div className="top-right">
+        {mode && <a className="environment-label" href={accessUrl(mode)}>{mode === 'demo' ? 'Demo' : 'Live'}</a>}
+        {role && <><span className="avatar">{roleNames[role][0]}</span><span className="persona">
+          <strong>{roleNames[role]}</strong><small>{workspace.name}</small></span></>}
+      </div></header>
     <div className={'layout' + (!role ? ' full-width' : '')}>
-      {role && <Sidebar {...{ screen, role, go, leave }} workspace={workspace.workspace} />}
+      {role && <Sidebar {...{ screen, role, go, leave, mode, workspaceId }} workspace={workspace.name} />}
       <main id="main" ref={main} tabIndex={-1}>{content}</main>
     </div>
     <div className="toast" role="status" hidden={!toast}>{toast}</div>

@@ -325,3 +325,24 @@ td:first-child { min-width: 205px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; }
 }
+
+.environment-label { color: var(--nav-text); font-size: .78rem; text-decoration: none; font-weight: 650;
+  border: 1px solid var(--hero-line); border-radius: 5px; padding: 4px 9px; }
+.environment-label:hover { text-decoration: underline; }
+.workspace-lead p { color: var(--muted); margin-top: 8px; max-width: 70ch; }
+.workspace-name { max-width: 30rem; }
+.sidebar-bottom strong { overflow-wrap: anywhere; font-size: .82rem; }
+.role-navigation { display: inline-flex; align-items: center; gap: 5px; font-size: .81rem; font-weight: 650; }
+.role-navigation svg { width: 14px; height: 14px; }
+.handoff { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+  margin-bottom: 16px; padding: 10px 14px; background: var(--rail); border: 1px solid var(--line); border-radius: var(--radius); }
+.handoff p { color: var(--muted); font-size: .85rem; }
+.unavailable-record { margin-bottom: 13px; }
+@media (max-width: 735px) {
+  .sidebar-bottom { flex-wrap: wrap; justify-content: flex-start; gap: 3px 12px; }
+  .sidebar-bottom strong { display: none; }
+  .top-right .avatar { display: none; }
+  .persona strong { overflow-wrap: anywhere; }
+}
+
+.queue-tools { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }

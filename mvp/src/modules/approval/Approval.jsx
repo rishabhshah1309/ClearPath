@@ -30,7 +30,7 @@ function ApproveForm({ item, version }) {
     <label className="check-field"><input name="confirmed" type="checkbox" required />I reviewed version {version.number}, its evidence, and its intended placement.</label>
   </CommandForm></Panel>;
 }
-export default function Submission({ item, role, go }) {
+export default function Submission({ item, role, go, handoff }) {
   const [form, setForm] = useState(null);
   const { mutate, flash } = useWorkspaceUi();
   const version = latest(item);
@@ -56,6 +56,7 @@ export default function Submission({ item, role, go }) {
     </Intro>
     <div className="meta-band"><Status item={item} /><span><Icon name="clock" /> Launch {day(item.launch)}</span>
       {isReviewWork(item) && <span>Review target · {day(reviewTarget(item))}</span>}<span>Next owner · {statusInfo[item.status][2]}</span><Refresh variant="bare" /></div>
+    {handoff}
     <div className="detail-grid"><div className="column">
       <Panel title="Submitted creative"><Copy>{version.copy}</Copy><dl className="facts"><Term label="Channel">{item.channel}</Term>
         <Term label="Intended placement">{item.url}</Term><Term label="Supporting evidence">{version.evidence}</Term>

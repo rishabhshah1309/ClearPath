@@ -3,7 +3,7 @@ import { ActionRow, Back, Button, Field, Intro, Panel, ProofField, useWorkspaceU
 import { fill, sampleCopy, sampleEvidence, sampleProof, textFields } from '../../shared.js';
 import { Findings } from '../preflight/Preflight.jsx';
 
-export default function Intake({ back }) {
+export default function Intake({ back, demo }) {
   const formRef = useRef(null);
   const [affiliate, setAffiliate] = useState(true);
   const [findings, setFindings] = useState(null);
@@ -42,7 +42,7 @@ export default function Intake({ back }) {
   }
 
   return <><Back onClick={back}>My submissions</Back><Intro title="New submission" detail="Send the creative, launch details, and evidence needed for review.">
-    <Button glyph="copy" variant="secondary" onClick={sample}>Use sample creative</Button></Intro>
+    {demo && <Button glyph="copy" variant="secondary" onClick={sample}>Use sample creative</Button>}</Intro>
     <form ref={formRef} className="form-stack" onSubmit={submit} onInput={() => setFindings(null)}>
       <Panel title="Submission details"><div className="fields">
         <Field label="Creative title" name="title" required /><Field label="Target launch date" name="launch" type="date" required />
@@ -55,7 +55,7 @@ export default function Intake({ back }) {
       <Panel title="Creative and evidence"><div className="fields stack">
         <Field label="Exact creative copy" name="copy" required rows={6} limit={5000} />
         <Field label="Offer terms or supporting evidence" name="evidence" required rows={3} limit={1800} />
-        <ProofField />
+        <ProofField label={demo ? 'Creative proof (optional)' : 'Creative file (optional)'} />
       </div><div id="draft-findings" aria-live="polite">{Array.isArray(findings)
         ? <><h3>Draft preflight findings</h3><Findings findings={findings} /></> : findings}</div>
         <ActionRow label="Submit for review" error={error}><Button type="submit" data-preview="true" glyph="shield" variant="secondary">Run preflight</Button></ActionRow>

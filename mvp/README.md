@@ -1,8 +1,13 @@
 # ClearPath Review
 
-ClearPath Review is a shared marketing compliance workspace for a fictional consumer lender. The demo uses separate Marketing and Compliance links to work on the same versioned submission.
+ClearPath Review is a shared marketing compliance workspace for a fictional consumer lender. Both modes use separate Marketing and Compliance links to work on the same versioned submission.
 
-[Open the live app](https://clearpath-review-rose.vercel.app)
+| Entry point | Use it for | Storage |
+|---|---|---|
+| [Guided demo](https://clearpath-review-rose.vercel.app/demo) | Sample cases and blank practice workspaces | Private, expires after seven days |
+| [Live workspace](https://clearpath-review-rose.vercel.app/live) | Marketing submissions, creative files, approvals, and placement history | Private, no demo expiration |
+
+Create a named live workspace and save the two role access links. Marketing can submit PDF, PNG, or JPEG creative files up to 2 MB with the exact copy and supporting evidence. Each version retains its linked file. From the submitted record, choose **Open in Compliance** to open the same submission with Compliance access. **Copy review link** shares the record address without the role credential. A recipient without that role's access will be prompted for their access link.
 
 **Quick evaluator path.** Select **Start guided demo**, open the two role links, and choose **Open guided case** in Compliance. The three sample cases cover an affiliate loan landing page, a credit card email, and a mortgage guide. Try the payment finding in the loan case. Keep the existing Marketing and Compliance tabs open to see each handoff.
 
@@ -10,7 +15,7 @@ ClearPath Review is a shared marketing compliance workspace for a fictional cons
 
 | Module | Try it in the app | What to observe |
 |---|---|---|
-| 1. Structured intake | Choose **Create blank workspace**, open both links, then in Marketing choose **New submission → Use sample creative**. | Intake collects exact copy, product, channel, launch, offer evidence, and any affiliate details. An optional PDF, PNG, or JPEG proof stays with its submitted version. |
+| 1. Structured intake | Choose **Create blank demo**, open both links, then in Marketing choose **New submission → Use sample creative**. | Intake collects exact copy, product, channel, launch, offer evidence, and any affiliate details. An optional PDF, PNG, or JPEG proof stays with its submitted version. |
 | 2. Queue and routing | Submit the draft, open it from the Compliance queue, and select **Start review**. | The queue shows next owner, open findings, review target, and launch date. Active reviews sort by target date, with high-priority items first on ties. |
 | 3. Compliance preflight | Before submission, select **Run preflight**. | The sample payment claim is highlighted with a reason and a source reference. The submitted version preserves its findings. |
 | 4. Feedback and remediation | In Compliance, select **Request change** on the finding and ask Marketing to remove or substantiate the payment claim. | The request preserves the finding, source version and excerpt. For items that do not need edits, a reviewer can address the finding with an evidence-backed disposition. |
@@ -28,7 +33,7 @@ ClearPath Review is a shared marketing compliance workspace for a fictional cons
 
 A hold appears in ClearPath’s queue and placement record. Marketing coordinates the pause and relaunch directly with the affiliate.
 
-Use **Refresh** in the other tab to check immediately. The compliance queue shows elapsed turnaround, time with compliance, and time awaiting revisions from recorded events. Guided-workspace data is synthetic. The review target is one weekday for high-priority findings and two weekdays otherwise, capped at launch date. The demo calendar uses Pacific time and skips weekends.
+Use **Refresh** in the other tab to check immediately. The compliance queue shows elapsed turnaround, time with compliance, and time awaiting revisions from recorded events. Guided-workspace data is synthetic. The review target is one weekday for high-priority findings and two weekdays otherwise, capped at launch date. Review targets use Pacific time and skip weekends.
 
 ## Source layout
 
@@ -58,9 +63,9 @@ npm test
 npm run dev
 ```
 
-Open [localhost:4173](http://localhost:4173). The local Python server stores demo workspaces in memory. Vercel builds this directory as the project root, serves the React build in `dist/`, and runs the Python function at `/api/workspace`. The hosted app uses the private store connected through `BLOB_READ_WRITE_TOKEN`.
+Open [localhost:4173](http://localhost:4173). The local Python server stores demo workspaces in memory. Vercel builds this directory as the project root, serves the React build in `dist/`, and runs the Python function at `/api/workspace`. The hosted app uses the private store connected through `BLOB_READ_WRITE_TOKEN`. Live records and retained creative files use the `live/` namespace. Live uploads that have not been attached expire after one day.
 
-- Each workspace link grants a single role for seven days. The secret moves from the URL fragment into the tab’s session storage. Only its digest is stored on the server.
+- Each workspace link grants a single role. Demo access expires after seven days. Live workspace access uses a bearer link that stays valid. The secret moves from the URL fragment into the tab’s session storage. Only its digest is stored on the server.
 - Version snapshots and the approval are retained as separate records within a submission. Conditional storage writes reject stale concurrent changes. Each mutation carries a request ID for retries.
 - Creative proofs are limited to 2 MB and stored privately. Reviewers can view image proofs and download the proof for each version. PDF proofs are downloadable. Marketing supplies exact copy for the automated checks.
 - Preflight is a targeted set of heuristics. Affiliate verification compares reviewer-entered copy and URL against the approved snapshot. Role links provide demo access and decisions are attributed to the role.

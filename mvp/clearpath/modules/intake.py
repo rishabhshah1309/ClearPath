@@ -47,7 +47,7 @@ def submit(workspace, role, command, at):
     require_role(role, "marketing")
     submissions = workspace["submissions"]
     if len(submissions) >= 16:
-        raise AppError(409, "This demo workspace has reached its submission limit.")
+        raise AppError(409, "This workspace has reached its submission limit.")
     details = intake_details(command)
     version = snapshot(details, command, 1, at)
     item = {"id": str(uuid4()), "reference": f"CP-{101 + len(submissions)}", **details,

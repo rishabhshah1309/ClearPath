@@ -11,12 +11,12 @@ from http import HTTPStatus
 from urllib.parse import parse_qs
 from uuid import uuid4
 
-from clearpath.common import AppError, require_role, timestamp, utc_now
+from clearpath.common import AppError, read_text, require_role, timestamp, utc_now
 from clearpath.modules.intake import draft_preflight
 from clearpath.storage import encode_json
 from clearpath.workflow import apply, build_sample
 
-SESSION = re.compile(r"Bearer ([a-f0-9]{32})\.([A-Za-z0-9_-]{43})")
+SESSION = re.compile(r"Bearer (live\.)?([a-f0-9]{32})\.([A-Za-z0-9_-]{43})")
 UUID = re.compile(r"[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}")
 MAX_PROOF = 2 * 1024 * 1024
 MAX_BODY = 2_800_000
@@ -35,11 +35,13 @@ def session_parts(environ):
     match = SESSION.fullmatch(environ.get("HTTP_AUTHORIZATION", ""))
     if not match:
         raise AppError(401, "Open a valid session link.")
-    return match.groups()
+    prefix, identifier, key = match.groups()
+    return ("live" if prefix else "demo"), identifier, key
 
 
-def role_for(workspace, key, now):
-    if not workspace or datetime.fromisoformat(workspace["expiresAt"]) <= now:
+def role_for(workspace, mode, key, now):
+    expires_at = workspace.get("expiresAt") if workspace else None
+    if not workspace or workspace.get("mode", "demo") != mode or (expires_at and datetime.fromisoformat(expires_at) <= now):
         raise AppError(401, "This workspace is unavailable or has expired.")
     key_hash = digest(key)
     for role in ("marketing", "compliance"):
@@ -111,8 +113,9 @@ def linked_proof(submission, proof_id):
 
 
 def view(workspace, role, selected_id=None):
-    result = {"workspace": workspace["id"][:8], "expiresAt": workspace["expiresAt"],
-              "role": role, "submissions": workspace["submissions"]}
+    mode = workspace.get("mode", "demo")
+    result = {"workspace": workspace["id"][:8], "expiresAt": workspace["expiresAt"], "mode": mode,
+              "name": workspace.get("name", "Demo workspace"), "role": role, "submissions": workspace["submissions"]}
     if "demoId" in workspace:
         result["demoId"] = workspace["demoId"]
     if selected_id is not None:
@@ -121,21 +124,21 @@ def view(workspace, role, selected_id=None):
 
 
 class WorkspaceService:
-    def __init__(self, store, clock=utc_now):
-        self.store = store
+    def __init__(self, demo_store, live_store, clock=utc_now):
+        self.stores = {"demo": demo_store, "live": live_store}
         self.clock = clock
 
     def handle(self, environ):
         method = environ.get("REQUEST_METHOD")
         now = self.clock()
         if method == "GET":
-            workspace, role = self.read_session(environ, now)
+            store, workspace, role = self.read_session(environ, now)
             proof_id = parse_qs(environ.get("QUERY_STRING", "")).get("proof", [""])[0]
             if not proof_id:
                 return view(workspace, role), 200
             if not UUID.fullmatch(proof_id) or not any(linked_proof(item, proof_id) for item in workspace["submissions"]):
                 raise AppError(404, "Creative proof unavailable.")
-            proof = self.store.read_proof(workspace["id"], proof_id)
+            proof = store.read_proof(workspace["id"], proof_id)
             if not proof:
                 raise AppError(404, "Creative proof unavailable.")
             return proof, 200
@@ -147,34 +150,44 @@ class WorkspaceService:
         if action == "create":
             return self.create(command, now), 201
         if action in ("preflight", "attach_proof"):
-            workspace, role = self.read_session(environ, now)
+            store, workspace, role = self.read_session(environ, now)
             if action == "preflight":
                 return {"findings": draft_preflight(role, command)}, 200
             require_role(role, "marketing")
             proof = validate_proof(command)
-            self.store.create_proof(workspace["id"], proof, workspace["expiresAt"])
+            store.create_proof(workspace["id"], proof, workspace["expiresAt"])
             return proof_metadata(proof), 201
         return self.update(environ, command, now), 200
 
     def read_session(self, environ, now):
-        identifier, key = session_parts(environ)
-        stored = self.store.read(identifier)
+        mode, identifier, key = session_parts(environ)
+        store = self.stores[mode]
+        stored = store.read(identifier)
         workspace = stored[0] if stored else None
-        return workspace, role_for(workspace, key, now)
+        return store, workspace, role_for(workspace, mode, key, now)
 
     def create(self, command, now):
+        mode = command.get("mode", "demo")
+        if mode not in ("demo", "live"):
+            raise AppError(400, "Choose a demo or live workspace.")
+        if mode == "live" and command.get("sample") is True:
+            raise AppError(422, "Sample records are available in the demo workspace.")
+        name = read_text(command.get("name"), "a workspace name", 80) if mode == "live" else "Demo workspace"
         identifier = secrets.token_hex(16)
         keys = {role: secrets.token_urlsafe(32) for role in ("marketing", "compliance")}
-        expires_at = timestamp(now + timedelta(days=7))
-        workspace = {"id": identifier, "createdAt": timestamp(now), "expiresAt": expires_at,
+        expires_at = timestamp(now + timedelta(days=7)) if mode == "demo" else None
+        workspace = {"id": identifier, "createdAt": timestamp(now), "expiresAt": expires_at, "mode": mode, "name": name,
                      "keys": {role: digest(key) for role, key in keys.items()}, "submissions": [], "operations": []}
         if command.get("sample") is True:
             build_sample(workspace, now)
-        self.store.create(identifier, workspace)
-        return {**{role: f"{identifier}.{key}" for role, key in keys.items()}, "expiresAt": expires_at}
+        self.stores[mode].create(identifier, workspace)
+        prefix = "live." if mode == "live" else ""
+        return {**{role: f"{prefix}{identifier}.{key}" for role, key in keys.items()},
+                "id": identifier, "mode": mode, "name": name, "expiresAt": expires_at}
 
     def update(self, environ, command, now):
-        identifier, key = session_parts(environ)
+        mode, identifier, key = session_parts(environ)
+        store = self.stores[mode]
         request_id = command.get("requestId")
         if not isinstance(request_id, str) or not UUID.fullmatch(request_id):
             raise AppError(400, "A valid request ID is required.")
@@ -182,11 +195,12 @@ class WorkspaceService:
             command_hash = digest(encode_json(command))
         except (ValueError, UnicodeError, RecursionError):
             raise AppError(400, "Invalid request content.") from None
-        proof = None
+        uploaded = None
+        retained = False
         for _ in range(4):
-            stored = self.store.read(identifier, for_update=True)
+            stored = store.read(identifier, for_update=True)
             workspace, tag = stored or (None, None)
-            role = role_for(workspace, key, now)
+            role = role_for(workspace, mode, key, now)
             operations = workspace["operations"]
             replay = next((operation for operation in operations if operation["id"] == request_id and operation["role"] == role), None)
             if replay:
@@ -194,24 +208,27 @@ class WorkspaceService:
                     raise AppError(409, "This request ID was used for a different action.")
                 return view(workspace, role, replay["selectedId"])
             proof_id = command.get("proofId")
-            if proof_id and proof is None and command.get("action") in ("submit", "revise", "submit_correction"):
+            if proof_id and uploaded is None and command.get("action") in ("submit", "revise", "submit_correction"):
                 require_role(role, "marketing")
                 if not isinstance(proof_id, str) or not UUID.fullmatch(proof_id):
                     raise AppError(422, "Choose a valid creative proof.")
-                uploaded = self.store.read_proof(identifier, proof_id)
+                uploaded = store.read_upload(identifier, proof_id)
                 if not uploaded:
                     raise AppError(422, "This creative proof is unavailable. Choose the file again.")
-                proof = proof_metadata(uploaded)
+            proof = proof_metadata(uploaded) if uploaded else None
             selected = apply(workspace, role, {**command, "proof": proof}, now)
+            if uploaded and not retained:
+                store.retain_proof(identifier, uploaded)
+                retained = True
             operations.append({"id": request_id, "role": role, "hash": command_hash, "selectedId": selected})
             del operations[:-750]
-            if self.store.replace(identifier, workspace, tag):
+            if store.replace(identifier, workspace, tag):
                 return view(workspace, role, selected)
         raise AppError(409, "Other changes are being saved. Refresh and try again.")
 
 
-def create_app(store, clock=utc_now):
-    service = WorkspaceService(store, clock)
+def create_app(demo_store, clock=utc_now, *, live_store):
+    service = WorkspaceService(demo_store, live_store, clock)
 
     def app(environ, start_response):
         try:

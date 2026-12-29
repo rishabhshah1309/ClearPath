@@ -40,12 +40,16 @@ function Turnaround({ items }) {
 }
 export default function Queue({ workspace, go }) {
   const [filter, setFilter] = useState('all');
+  const [search, setSearch] = useState('');
   const { role, submissions: items } = workspace;
   const marketing = role === 'marketing';
   const stage = { in_review: 0, resubmitted: 0, submitted: 0, changes_requested: 1, approved: 2 };
   const guided = items.find(item => item.id === workspace.demoId);
   const today = pacificDay();
-  const available = items.filter(item => filter === 'all' || item.status === filter)
+  const query = search.trim().toLowerCase();
+  const available = items.filter(item => (filter === 'all' || item.status === filter) &&
+    [item.title, item.reference, item.partner, ...item.versions.map(version => version.proof?.name)]
+      .some(value => value?.toLowerCase().includes(query)))
     .sort((a, b) => stage[a.status] - stage[b.status] || reviewTarget(a).localeCompare(reviewTarget(b)) ||
       Number(highRisk(openFindings(latest(b)))) - Number(highRisk(openFindings(latest(a)))));
   const metrics = [['Ready for review', items.filter(item => ['submitted', 'resubmitted'].includes(item.status)).length, 'queue'],
@@ -61,9 +65,11 @@ export default function Queue({ workspace, go }) {
       <Button glyph="arrow" variant="secondary" onClick={() => go('detail', guided.id)}>Open guided case</Button></aside>}
     <section className="stats" aria-label="Queue totals">{metrics.map(([label, value, glyph]) =>
       <article className="stat" key={label}><span className="stat-icon"><Icon name={glyph} /></span><div><strong>{value}</strong><span>{label}</span></div></article>)}</section>
-    <section className="panel"><div className="panel-head queue-head"><h2>Submissions</h2><label className="filter">Status
+    <section className="panel"><div className="panel-head queue-head"><h2>Submissions</h2><div className="queue-tools">
+      {workspace.mode === 'live' && <label className="filter">Search<input type="search" value={search} onChange={event => setSearch(event.target.value)}
+        placeholder="Title, reference, or file" /></label>}<label className="filter">Status
       <select value={filter} onChange={event => setFilter(event.target.value)}><option value="all">All statuses</option>
-        {Object.entries(statusInfo).map(([key, [label]]) => <option key={key} value={key}>{label}</option>)}</select></label></div>
+        {Object.entries(statusInfo).map(([key, [label]]) => <option key={key} value={key}>{label}</option>)}</select></label></div></div>
       {available.length ? <div className="table-wrap" tabIndex={0} role="region" aria-label="Submission table"><table><thead><tr>{['Creative', 'Status', 'Next owner', 'Findings', 'Review target', 'Launch']
         .map(label => <th key={label} scope="col">{label}</th>)}</tr></thead><tbody>{available.map(item => {
         const version = latest(item);
@@ -79,7 +85,7 @@ export default function Queue({ workspace, go }) {
           <td>{isReviewWork(item) ? <span className={target < today ? 'overdue' : ''}>{day(target)}{target < today ? ' · Overdue' : target === today ? ' · Today' : ''}</span> : '—'}</td>
           <td>{day(item.launch)}</td></tr>;
       })}</tbody></table></div> : <div className="empty"><span className="callout-icon"><Icon name="queue" /></span>
-        <strong>{items.length ? 'No submissions with this status' : 'No submissions yet'}</strong>
+        <strong>{items.length ? 'No matching submissions' : 'No submissions yet'}</strong>
         <p>{marketing ? 'New creative and compliance feedback will appear here.' : 'Creative appears here after marketing submits it.'}</p></div>}
     </section>{!marketing && <Turnaround items={items} />}</>;
 }

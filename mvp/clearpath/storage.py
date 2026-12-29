@@ -21,6 +21,8 @@ def encode_json(value):
 
 
 def days_left(expires_at):
+    if expires_at is None:
+        return None
     remaining = datetime.fromisoformat(expires_at) - utc_now()
     return max(1, math.ceil(remaining.total_seconds() / 86400))
 
@@ -55,6 +57,13 @@ class MemoryStore:
         with self._lock:
             return deepcopy(self._proofs.get((identifier, proof_id)))
 
+    def read_upload(self, identifier, proof_id):
+        return self.read_proof(identifier, proof_id)
+
+    def retain_proof(self, identifier, proof):
+        # This local store retains uploads in memory for the life of the process.
+        return None
+
 
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -68,9 +77,11 @@ class BlobStorageError(Exception):
 
 
 class BlobStore:
-    """Private Vercel Blob protocol with conditional writes and expiry on every upload."""
+    """Private Vercel Blob storage scoped to a workspace environment."""
 
-    def __init__(self):
+    def __init__(self, *, live=False):
+        self._prefix = "live/" if live else ""
+        self._live = live
         self._http = build_opener(NoRedirect())
 
     def _auth(self):
@@ -113,21 +124,25 @@ class BlobStore:
         url = f"https://{store_id}.private.blob.vercel-storage.com/{quote(path, safe='/')}?cache=0"
         return self._request(url)
 
-    def _put(self, path, value, ttl, version=None):
+    def _put(self, path, value, ttl=None, version=None, *, overwrite=False):
         headers = {"Content-Type": "application/json", "x-content-type": "application/json",
-                   "x-vercel-blob-access": "private", "x-ttl-days": str(ttl), "x-add-random-suffix": "0"}
+                   "x-vercel-blob-access": "private", "x-add-random-suffix": "0"}
+        if ttl is not None:
+            headers["x-ttl-days"] = str(ttl)
+        if overwrite or version is not None:
+            headers["x-allow-overwrite"] = "1"
         if version is not None:
-            headers.update({"x-allow-overwrite": "1", "x-if-match": version})
+            headers["x-if-match"] = version
         result, _ = self._request(BLOB_API + "/?" + urlencode({"pathname": path}), "PUT",
                                   encode_json(value), headers, control=True)
         if result is None:
             raise BlobStorageError(404, "store_unavailable")
 
     def create(self, identifier, value):
-        self._put(f"workspaces/{identifier}.json", value, 7)
+        self._put(f"{self._prefix}workspaces/{identifier}.json", value, None if self._live else 7)
 
     def read(self, identifier, for_update=False):
-        path = f"workspaces/{identifier}.json"
+        path = f"{self._prefix}workspaces/{identifier}.json"
         if not for_update:
             value, _ = self._get(path)
             return (value, None) if value is not None else None
@@ -147,7 +162,7 @@ class BlobStore:
         if not version:
             raise RuntimeError("Workspace conditional write requires an ETag")
         try:
-            self._put(f"workspaces/{identifier}.json", value, days_left(value["expiresAt"]), version)
+            self._put(f"{self._prefix}workspaces/{identifier}.json", value, days_left(value["expiresAt"]), version)
         except BlobStorageError as error:
             if error.status == 412 or error.code == "precondition_failed":
                 return False
@@ -155,8 +170,22 @@ class BlobStore:
         return True
 
     def create_proof(self, identifier, proof, expires_at):
-        self._put(f"proofs/{identifier}/{proof['id']}.json", proof, days_left(expires_at))
+        prefix = "live/uploads/" if self._live else "proofs/"
+        ttl = 1 if self._live else days_left(expires_at)
+        self._put(f"{prefix}{identifier}/{proof['id']}.json", proof, ttl)
+
+    def read_upload(self, identifier, proof_id):
+        if self._live:
+            value, _ = self._get(f"live/uploads/{identifier}/{proof_id}.json")
+            if value is not None:
+                return value
+        return self.read_proof(identifier, proof_id)
+
+    def retain_proof(self, identifier, proof):
+        if self._live:
+            # A UUID identifies immutable uploaded bytes. Rewriting the same proof is safe on retry.
+            self._put(f"live/proofs/{identifier}/{proof['id']}.json", proof, overwrite=True)
 
     def read_proof(self, identifier, proof_id):
-        value, _ = self._get(f"proofs/{identifier}/{proof_id}.json")
+        value, _ = self._get(f"{self._prefix}proofs/{identifier}/{proof_id}.json")
         return value
