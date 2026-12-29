@@ -89,3 +89,12 @@ export function CommandForm({ action, item, label, glyph, children }) {
   }
   return <form className="fields stack" onSubmit={submit}>{children}<ActionRow label={label} glyph={glyph} error={error} /></form>;
 }
+
+export function Pages({ workspace, filters, setFilters }) {
+  const { page, count, pageSize } = workspace;
+  if (count <= pageSize) return null;
+  const change = next => { setFilters({ ...filters, page: next }); window.scrollTo(0, 0); };
+  return <div className="pagination"><small>{(page - 1) * pageSize + 1}–{Math.min(page * pageSize, count)} of {count}</small>
+    <div className="form-actions"><Button variant="secondary" disabled={page === 1} onClick={() => change(page - 1)}>Previous</Button>
+      <Button variant="secondary" disabled={page * pageSize >= count} onClick={() => change(page + 1)}>Next</Button></div></div>;
+}

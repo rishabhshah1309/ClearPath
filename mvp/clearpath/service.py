@@ -1,7 +1,6 @@
 import base64
 import binascii
 import hashlib
-import hmac
 import json
 import logging
 import re
@@ -11,6 +10,8 @@ from http import HTTPStatus
 from urllib.parse import parse_qs
 from uuid import uuid4
 
+from clearpath import index
+from clearpath.modules import imports, team
 from clearpath.common import AppError, read_text, require_role, timestamp, utc_now
 from clearpath.modules.intake import draft_preflight
 from clearpath.storage import encode_json
@@ -39,15 +40,14 @@ def session_parts(environ):
     return ("live" if prefix else "demo"), identifier, key
 
 
-def role_for(workspace, mode, key, now):
+def user_for(workspace, mode, key, now):
     expires_at = workspace.get("expiresAt") if workspace else None
     if not workspace or workspace.get("mode", "demo") != mode or (expires_at and datetime.fromisoformat(expires_at) <= now):
         raise AppError(401, "This workspace is unavailable or has expired.")
-    key_hash = digest(key)
-    for role in ("marketing", "compliance"):
-        if hmac.compare_digest(key_hash, workspace["keys"][role]):
-            return role
-    raise AppError(401, "Open a valid session link.")
+    workspace.setdefault("mode", mode)
+    workspace.setdefault("name", "Demo workspace")
+    workspace.setdefault("generation", 1)
+    return team.authenticate(workspace, digest(key))
 
 
 def request_data(environ):
@@ -69,7 +69,7 @@ def request_data(environ):
         raise AppError(400, "Request must be a JSON object.") from None
     if not isinstance(data, dict):
         raise AppError(400, "Request must be a JSON object.")
-    if len(raw) > 16000 and data.get("action") != "attach_proof":
+    if len(raw) > 16000 and data.get("action") not in ("attach_proof", "preview_import", "import_reviews"):
         raise AppError(413, "Request is too large.")
     return data
 
@@ -112,17 +112,6 @@ def linked_proof(submission, proof_id):
     )
 
 
-def view(workspace, role, selected_id=None):
-    mode = workspace.get("mode", "demo")
-    result = {"workspace": workspace["id"][:8], "expiresAt": workspace["expiresAt"], "mode": mode,
-              "name": workspace.get("name", "Demo workspace"), "role": role, "submissions": workspace["submissions"]}
-    if "demoId" in workspace:
-        result["demoId"] = workspace["demoId"]
-    if selected_id is not None:
-        result["selectedId"] = selected_id
-    return result
-
-
 class WorkspaceService:
     def __init__(self, demo_store, live_store, clock=utc_now):
         self.stores = {"demo": demo_store, "live": live_store}
@@ -132,16 +121,24 @@ class WorkspaceService:
         method = environ.get("REQUEST_METHOD")
         now = self.clock()
         if method == "GET":
-            store, workspace, role = self.read_session(environ, now)
-            proof_id = parse_qs(environ.get("QUERY_STRING", "")).get("proof", [""])[0]
+            store, workspace, user = self.read_session(environ, now)
+            query = {k: v[0] for k, v in parse_qs(environ.get("QUERY_STRING", "")).items()}
+            proof_id = query.get("proof")
             if not proof_id:
-                return view(workspace, role), 200
-            if not UUID.fullmatch(proof_id) or not any(linked_proof(item, proof_id) for item in workspace["submissions"]):
+                if query.get("since") == str(workspace["generation"]):
+                    return {"unchanged": True}, 200
+                record = index.load(store, workspace, user, query["review"]) if query.get("review") else None
+                return index.view(workspace, user, now, record, query), 200
+            if not UUID.fullmatch(proof_id) or not any(
+                item["product"] in user["products"] and
+                (proof_id in item["proofIds"] if "_batch" in item else linked_proof(item, proof_id))
+                for item in workspace["submissions"]
+            ):
                 raise AppError(404, "Creative proof unavailable.")
             proof = store.read_proof(workspace["id"], proof_id)
             if not proof:
                 raise AppError(404, "Creative proof unavailable.")
-            return proof, 200
+            return {k: v for k, v in proof.items() if k != "uploadedBy"}, 200
         if method != "POST":
             raise AppError(405, "Method not allowed.")
         verify_origin(environ)
@@ -149,12 +146,21 @@ class WorkspaceService:
         action = command.get("action")
         if action == "create":
             return self.create(command, now), 201
-        if action in ("preflight", "attach_proof"):
-            store, workspace, role = self.read_session(environ, now)
+        if action in ("preflight", "attach_proof", "preview_import", "template"):
+            store, workspace, user = self.read_session(environ, now)
+            role = user["role"]
+            if action == "preview_import":
+                return imports.process(workspace, user, command, now), 200
+            if action == "template":
+                team.require(user, "import")
+                return imports.template(now, workspace["mode"] == "demo" and command.get("sample") is True), 200
+            if action == "preflight" and command.get("product") not in user["products"]:
+                raise AppError(403, "This product is outside your access.")
             if action == "preflight":
                 return {"findings": draft_preflight(role, command)}, 200
             require_role(role, "marketing")
             proof = validate_proof(command)
+            proof["uploadedBy"] = user["id"]
             store.create_proof(workspace["id"], proof, workspace["expiresAt"])
             return proof_metadata(proof), 201
         return self.update(environ, command, now), 200
@@ -164,7 +170,7 @@ class WorkspaceService:
         store = self.stores[mode]
         stored = store.read(identifier)
         workspace = stored[0] if stored else None
-        return store, workspace, role_for(workspace, mode, key, now)
+        return store, workspace, user_for(workspace, mode, key, now)
 
     def create(self, command, now):
         mode = command.get("mode", "demo")
@@ -180,6 +186,10 @@ class WorkspaceService:
                      "keys": {role: digest(key) for role, key in keys.items()}, "submissions": [], "operations": []}
         if command.get("sample") is True:
             build_sample(workspace, now)
+        team.ensure_team(workspace, {"marketing": command.get("marketer"), "compliance": command.get("reviewer")})
+        if workspace["members"][0]["name"].casefold() == workspace["members"][1]["name"].casefold():
+            raise AppError(422, "Choose two distinct names for Marketing and Compliance.")
+        workspace["generation"] = 1
         self.stores[mode].create(identifier, workspace)
         prefix = "live." if mode == "live" else ""
         return {**{role: f"{prefix}{identifier}.{key}" for role, key in keys.items()},
@@ -200,30 +210,49 @@ class WorkspaceService:
         for _ in range(4):
             stored = store.read(identifier, for_update=True)
             workspace, tag = stored or (None, None)
-            role = role_for(workspace, mode, key, now)
+            user = user_for(workspace, mode, key, now)
+            role = user["role"]
+            action = command.get("action")
             operations = workspace["operations"]
-            replay = next((operation for operation in operations if operation["id"] == request_id and operation["role"] == role), None)
+            replay = next((operation for operation in operations if operation["id"] == request_id and operation.get("actor", operation["role"]) == user["id"]), None)
             if replay:
                 if replay["hash"] != command_hash:
                     raise AppError(409, "This request ID was used for a different action.")
-                return view(workspace, role, replay["selectedId"])
+                selected = index.load(store, workspace, user, replay["selectedId"]) if replay.get("selectedId") else None
+                if action in team.ACTIONS:
+                    raise AppError(409, "Already saved. Refresh and replace the member’s link if needed.")
+                return {**index.view(workspace, user, now, selected), "imported": replay.get("imported")}
             proof_id = command.get("proofId")
             if proof_id and uploaded is None and command.get("action") in ("submit", "revise", "submit_correction"):
                 require_role(role, "marketing")
                 if not isinstance(proof_id, str) or not UUID.fullmatch(proof_id):
                     raise AppError(422, "Choose a valid creative proof.")
                 uploaded = store.read_upload(identifier, proof_id)
-                if not uploaded:
+                if not uploaded or uploaded.get("uploadedBy", user["id"]) != user["id"]:
                     raise AppError(422, "This creative proof is unavailable. Choose the file again.")
             proof = proof_metadata(uploaded) if uploaded else None
-            selected = apply(workspace, role, {**command, "proof": proof}, now)
+            selected, extra = None, {}
+            if action in team.ACTIONS:
+                extra = team.configure(workspace, user, command, timestamp(now))
+            elif action == "import_reviews":
+                extra["imported"] = imports.process(workspace, user, command, now, commit=True)
+            else:
+                if action != "submit":
+                    index.load(store, workspace, user, command.get("id"))
+                identifier_selected = apply(workspace, role, {**command, "proof": proof}, now, user)
+                selected = index.load(store, workspace, user, identifier_selected)
+                if action == "submit":
+                    selected["fingerprint"] = imports.fingerprint(command)
             if uploaded and not retained:
                 store.retain_proof(identifier, uploaded)
                 retained = True
-            operations.append({"id": request_id, "role": role, "hash": command_hash, "selectedId": selected})
+            operations.append({"id": request_id, "role": role, "actor": user["id"], "hash": command_hash,
+                               "selectedId": selected["id"] if selected else None, "imported": extra.get("imported")})
+            workspace["generation"] += 1
+            index.persist(store, workspace)
             del operations[:-750]
             if store.replace(identifier, workspace, tag):
-                return view(workspace, role, selected)
+                return {**index.view(workspace, user, now, selected, {"page": "1"}), **extra}
         raise AppError(409, "Other changes are being saved. Refresh and try again.")
 
 

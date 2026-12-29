@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react';
 import { Back, Badge, Button, CommandForm, Copy, Field, Icon, Intro, Notice, Panel, Proof,
-  ProofField, Refresh, Term } from '../../ui.jsx';
+  ProofField, Refresh, Term, useWorkspaceUi, Pages } from '../../ui.jsx';
 import { activeHold, approvedVersion, canVerify, caseStage, caseStages, fill, openFollowup,
   sampleCopy, sampleProof, timestamp } from '../../shared.js';
 
-export function Placements({ items, go }) {
+export function Placements({ items, go, ...pager }) {
   const rows = items.filter(canVerify).sort((a, b) =>
     Number(activeHold(openFollowup(b))) - Number(activeHold(openFollowup(a))));
   return <><Intro title="Affiliate placements" detail="Track live checks, corrections, and placement holds."><Refresh /></Intro>
@@ -17,7 +17,7 @@ export function Placements({ items, go }) {
         <small>{item.reference} · {item.partner} · Approved v{item.decision.version}</small>
         {active && <small>{active.reference} · {caseStages[caseStage(active)].join(' · ')}</small>}</div>
         <Badge color={color}>{label}</Badge></div>;
-    })}</div> : <p>Approved affiliate creative will appear here for verification.</p>}</Panel></>;
+    })}</div> : <p>Approved affiliate creative will appear here for verification.</p>}<Pages {...pager} /></Panel></>;
 }
 function Observations({ item }) {
   const observations = item.placement?.observations || [];
@@ -86,6 +86,9 @@ function CorrectionForm({ item, record, correction, guided }) {
 function CaseActions({ item, record, role, guided }) {
   const [another, setAnother] = useState(false);
   const compliance = role === 'compliance';
+  const { workspace: { me } } = useWorkspaceUi();
+  if (compliance && item.reviewer !== me.id) return <Notice>Only the assigned reviewer can verify this placement. Open the submission to check assignment.</Notice>;
+  if (compliance && record?.stage === 'ready_for_release' && !me.permissions.includes('release')) return <Notice>Reassign this review to a reviewer with hold release permission.</Notice>;
   if (!record || record.closedAt) return compliance ? <ObservationForm item={item} guided={guided} />
     : <Panel title="Placement checks"><p>Compliance records what the affiliate published here.</p></Panel>;
   const stage = caseStage(record);

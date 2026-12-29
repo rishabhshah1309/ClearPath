@@ -1,3 +1,4 @@
+import { Assignment } from '../assignment/Assignment.jsx';
 import { useState } from 'react';
 import { Back, Button, CommandForm, Copy, Field, Icon, Intro, Notice, Panel, Proof, Refresh, Status, Term, useWorkspaceUi } from '../../ui.jsx';
 import { activeHold, canVerify, day, download, isReviewWork, latest, openFindings, openFollowup,
@@ -13,14 +14,14 @@ function Record({ item, go }) {
     download(URL.createObjectURL(file), item.reference + '-review-record.json');
   }
   return <Panel title="Approval record"><Notice tone="clear"><strong>Version {item.decision.version} approved</strong>
-    <p>{item.decision.rationale}</p><small>Compliance · {timestamp(item.decision.at)}</small></Notice>
+    <p>{item.decision.rationale}</p><small>{item.decision.actor || 'Compliance'} · {timestamp(item.decision.at)}</small></Notice>
     {activeHold(openFollowup(item)) && <p className="overdue">Affiliate placement on hold. Check the placement record before sharing this creative with the partner.</p>}
     <div className="form-actions"><Button glyph="download" variant="secondary" onClick={exportRecord}>Download record</Button>
       {canVerify(item) && <Button glyph="link" variant="secondary" onClick={() => go('placement', item.id)}>Open placement record</Button>}</div></Panel>;
 }
 function Activity({ item }) {
   return <Panel title="Activity"><ol className="activity">{item.activity.slice().reverse().map((event, index) =>
-    <li key={item.activity.length - index}><strong>{event.type} · v{event.version}</strong><span>{roleNames[event.role]} · {timestamp(event.at)}</span>
+    <li key={item.activity.length - index}><strong>{event.type} · v{event.version}</strong><span>{event.actor || roleNames[event.role]}{event.assignedTo && ' → ' + event.assignedTo} · {timestamp(event.at)}</span>
       {event.disposition && <span className="activity-note">{event.disposition.note}</span>}</li>)}</ol></Panel>;
 }
 function ApproveForm({ item, version }) {
@@ -32,10 +33,12 @@ function ApproveForm({ item, version }) {
 }
 export default function Submission({ item, role, go, handoff }) {
   const [form, setForm] = useState(null);
-  const { mutate, flash } = useWorkspaceUi();
+  const { workspace, mutate, flash } = useWorkspaceUi();
   const version = latest(item);
   const marketing = role === 'marketing';
-  const reviewing = !marketing && item.status === 'in_review';
+  const me = workspace.me;
+  const mine = !marketing && me.id === item.reviewer;
+  const reviewing = mine && item.status === 'in_review';
   const open = openFindings(version);
   const queue = marketing ? 'My submissions' : 'Review queue';
 
@@ -49,18 +52,28 @@ export default function Submission({ item, role, go, handoff }) {
   return <><Back onClick={() => go('queue')}>{queue}</Back>
     <Intro kicker={item.reference + ' / SUBMISSION'} title={item.title} detail={item.product + ' · ' + (item.partner || item.channel) + ' · Version ' + version.number}>
       {version.number > 1 && <Button glyph="compare" variant="secondary" onClick={() => go('compare', item.id)}>Compare versions</Button>}
-      {!marketing && ['submitted', 'resubmitted'].includes(item.status) && <Button glyph="shield" onClick={() => run('claim')}>Start review</Button>}
+      {(mine || (!marketing && !item.reviewer && !item.authors.includes(me.id))) && ['submitted', 'resubmitted'].includes(item.status) && <Button glyph="shield" onClick={() => run('claim')}>Start review</Button>}
       {reviewing && <><Button glyph="chat" variant="secondary" onClick={() => openForm('feedback')}>Request changes</Button>
-        {!open.length && <Button glyph="check" onClick={() => openForm('approve')}>Approve</Button>}</>}
+        {!open.length && me.permissions.includes('approve') && <Button glyph="check" onClick={() => openForm('approve')}>Approve</Button>}</>}
       {marketing && item.status === 'changes_requested' && <Button glyph="arrow" onClick={() => go('revise', item.id)}>Revise submission</Button>}
     </Intro>
     <div className="meta-band"><Status item={item} /><span><Icon name="clock" /> Launch {day(item.launch)}</span>
       {isReviewWork(item) && <span>Review target · {day(reviewTarget(item))}</span>}<span>Next owner · {statusInfo[item.status][2]}</span><Refresh variant="bare" /></div>
+    <Assignment key={item.reviewer || 'none'} item={item} />
+    {reviewing && !me.permissions.includes('approve') && <Notice>Request changes or have a lead reassign this review for final approval.</Notice>}
     {handoff}
     <div className="detail-grid"><div className="column">
       <Panel title="Submitted creative"><Copy>{version.copy}</Copy><dl className="facts"><Term label="Channel">{item.channel}</Term>
         <Term label="Intended placement">{item.url}</Term><Term label="Supporting evidence">{version.evidence}</Term>
         {version.note && <Term label="Revision summary">{version.note}</Term>}</dl><Proof proof={version.proof} /></Panel>
+      {item.source && <Panel title="Source tracker"><dl className="facts">
+        <Term label="Imported from">{item.source.filename} · {item.source.sheet} · row {item.source.row}</Term>
+        <Term label="Imported by">{item.source.importedBy} · {timestamp(item.source.importedAt)}</Term>
+        <Term label="Legacy ID">{item.source.legacyId}</Term>
+        <Term label="Prior status (historical only)">{item.source.status}</Term>
+        <Term label="Prior reviewer">{item.source.reviewer}</Term>
+        <Term label="Decision date">{item.source.decisionDate}</Term>
+        <Term label="Notes">{item.source.notes}</Term></dl></Panel>}
       <RequestedChanges change={item.changes.at(-1)} /><Record item={item} go={go} />
     </div><div className="column">
       {reviewing && form?.mode === 'approve' && !open.length && <ApproveForm item={item} version={version} />}

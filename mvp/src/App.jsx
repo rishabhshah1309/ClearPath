@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import Team from './modules/team/Team.jsx';
+import Imports from './modules/imports/Imports.jsx';
 import Intake from './modules/intake/Intake.jsx';
 import Queue from './modules/queue/Queue.jsx';
 import Submission from './modules/approval/Approval.jsx';
@@ -10,16 +12,18 @@ import { Handoff, Portal, RoleAccess, WorkspaceLauncher } from './WorkspaceAcces
 import { canVerify, download, latest, openFollowup, readProof, request, roleNames } from './shared.js';
 
 const messages = {
-  submit: 'Sent to Compliance.', claim: 'Review started.', request_changes: 'Sent back to Marketing.',
+  assign: 'Reviewer updated.', submit: 'Sent to Compliance.', claim: 'Review started.', request_changes: 'Sent back to Marketing.',
   revise: 'Revision sent to Compliance.', approve: 'Approval recorded.', observe_placement: 'Placement check saved.',
   hold_placement: 'Affiliate placement put on hold.', submit_correction: 'Correction sent to Compliance.',
   release_hold: 'Placement hold released and remediation closed.',
 };
 const placements = ['observe_placement', 'hold_placement', 'submit_correction', 'verify_correction', 'release_hold'];
-function Sidebar({ screen, role, workspace, mode, workspaceId, go, leave }) {
+function Sidebar({ me, screen, role, workspace, mode, workspaceId, go, leave }) {
   const links = [
-    ['queue', role === 'marketing' ? 'My submissions' : 'Review queue', 'queue', !['intake', 'placements', 'placement'].includes(screen)],
+    ['queue', role === 'marketing' ? 'My submissions' : 'Review queue', 'queue', !['intake', 'placements', 'placement', 'team', 'imports'].includes(screen)],
     ...(role === 'marketing' ? [['intake', 'New submission', 'plus', screen === 'intake']] : []),
+    ...(me.permissions.includes('import') ? [['imports', 'Import reviews', 'file', screen === 'imports']] : []),
+    ...(me.permissions.includes('manage') ? [['team', 'Team & access', 'shield', screen === 'team']] : []),
     ['placements', 'Affiliate placements', 'link', ['placements', 'placement'].includes(screen)],
   ];
   const other = role === 'marketing' ? 'compliance' : 'marketing';
@@ -44,7 +48,10 @@ export default function App() {
   const [toast, setToast] = useState('');
   const [proof, setProof] = useState(null);
   const locked = useRef(false);
-  const refreshing = useRef(false);
+  const sequence = useRef(0);
+  const [filters, setFilters] = useState({ page: 1 });
+  const latestState = useRef({});
+  latestState.current = { route, filters, workspace };
   const pending = useRef(null);
   const uploads = useRef(new WeakMap());
   const timer = useRef();
@@ -52,7 +59,10 @@ export default function App() {
   const dialog = useRef();
 
   function go(screen, id = null) {
+    sequence.current++;
     setRoute({ screen, id });
+    if (screen === 'placements') setFilters({ page: 1 });
+    if (screen === 'queue' && !route.id) setFilters({ page: 1 });
     if (validated.current) {
       const { mode, role, workspaceId } = validated.current;
       history.replaceState(null, '', accessUrl(mode, role, { workspaceId, recordId: id }));
@@ -81,17 +91,24 @@ export default function App() {
     endSession();
     location.assign(accessUrl(mode));
   }
-  async function refresh(announce = false) {
-    if (!token.current || locked.current || refreshing.current) return;
+  async function refresh(announce = false, poll = false) {
+    if (!token.current || locked.current) return;
+    if (poll && latestState.current.route.id && latestState.current.route.id !== latestState.current.workspace?.selectedId) return;
     const activeToken = token.current;
-    refreshing.current = true;
+    const seq = ++sequence.current;
+    const state = latestState.current;
+    const params = new URLSearchParams(state.filters);
+    if (state.route.id) params.set('review', state.route.id);
+    if (state.route.screen === 'placements') params.set('list', 'placements');
+    if (poll && state.workspace) params.set('since', state.workspace.generation);
     try {
       const scope = credential(activeToken);
       if (!scope || scope.mode !== entry.mode || (entry.workspaceId && scope.workspaceId !== entry.workspaceId)) {
         endSession('Use the access link for this workspace.');
         return;
       }
-      const next = await request(activeToken, 'GET');
+      const next = await request(activeToken, 'GET', undefined, '/api/workspace?' + params);
+      if (sequence.current !== seq || next.unchanged) return;
       if (activeToken !== token.current || locked.current) return;
       if (entry.role && next.role !== entry.role) {
         endSession('This link grants ' + roleNames[next.role] + ' access. Use a ' + roleNames[entry.role] + ' access link for this page.');
@@ -103,26 +120,30 @@ export default function App() {
         clearLegacyAccess();
         history.replaceState(null, '', accessUrl(next.mode, next.role, { workspaceId: scope.workspaceId, recordId: entry.recordId }));
       }
-      if (main.current?.querySelector('form') && validated.current && main.current.querySelector('.workspace-name') === null) {
-        if (announce) flash('Return to the record before refreshing an open form.');
-        return;
-      }
-      setWorkspace(current => JSON.stringify(current?.submissions) === JSON.stringify(next.submissions) ? current : next);
+      if (poll && main.current?.querySelector('form') && state.workspace?.teamRevision === next.teamRevision) return;
+      setWorkspace(next);
       if (announce) flash('Workspace refreshed.');
     } catch (failure) {
-      if (activeToken !== token.current) return;
+      if (activeToken !== token.current || sequence.current !== seq) return;
+      if (failure.status === 404 && state.route.id) {
+        flash(failure.message);
+        go('queue');
+        return;
+      }
       if (failure.status === 401) endSession(failure.message);
-      else if (announce || loading) flash(failure.message);
+      else if (!poll) flash(failure.message);
     } finally {
-      refreshing.current = false;
-      setLoading(false);
+      if (sequence.current === seq) setLoading(false);
     }
   }
 
   useEffect(() => {
-    refresh();
-    const interval = setInterval(() => { if (!document.hidden) refresh(); }, 5000);
-    const visible = () => { if (!document.hidden) refresh(); };
+    if (token.current) refresh();
+  }, [route.id, route.screen, filters]);
+
+  useEffect(() => {
+    const interval = setInterval(() => { if (!document.hidden) refresh(false, true); }, 5000);
+    const visible = () => { if (!document.hidden) refresh(false, true); };
     document.addEventListener('visibilitychange', visible);
     return () => {
       clearInterval(interval);
@@ -139,6 +160,7 @@ export default function App() {
 
   async function run(operation) {
     if (locked.current) return;
+    sequence.current++;
     locked.current = true;
     setBusy(true);
     try { return await operation(); }
@@ -164,6 +186,9 @@ export default function App() {
       return false;
     }
   }
+  function api(input) {
+    return run(() => request(token.current, 'POST', input));
+  }
   function preflight(input) {
     return run(() => request(token.current, 'POST', { ...input, action: 'preflight' }));
   }
@@ -187,7 +212,21 @@ export default function App() {
       try {
         const next = await request(token.current, 'POST', { ...command, requestId: pending.current.id });
         pending.current = null;
-        setWorkspace(next);
+        const { token: access, user, ...clean } = next;
+        setWorkspace(clean);
+        if (action.endsWith('_member')) {
+          if (user?.id === clean.me.id) {
+            token.current = access;
+            rememberAccess(clean.mode, clean.role, access);
+          }
+          flash('Team access updated.');
+          return { token: access, user };
+        }
+        if (action === 'import_reviews') {
+          go('queue');
+          flash(next.imported + ' imported into the review queue.');
+          return;
+        }
         go(action === 'revise' ? 'compare' : placements.includes(action) ? 'placement' : 'detail', next.selectedId);
         const selected = next.submissions.find(record => record.id === next.selectedId);
         const message = action === 'verify_correction'
@@ -214,7 +253,8 @@ export default function App() {
   }
 
   const role = workspace?.role;
-  const item = workspace?.submissions.find(entry => entry.id === route.id);
+  const item = workspace?.submissions.find(entry => entry.id === route.id && entry.activity);
+  const listProps = { workspace, filters, setFilters, go };
   const mode = workspace?.mode || entry.mode;
   const workspaceId = validated.current?.workspaceId;
   const guided = mode === 'demo' && item && (item.id === workspace.demoId || item.title === 'Personal loan landing page');
@@ -226,8 +266,12 @@ export default function App() {
   else if (!role && entry.role) content = <RoleAccess {...entry} error={error} />;
   else if (!role && mode) content = <WorkspaceLauncher {...{ mode, links, create, error, flash }} />;
   else if (!role) content = <Portal />;
+  else if (route.id && !item) content = <div className="form-actions"><p role="status">Opening submission…</p>
+    <Button variant="bare" onClick={() => refresh(true)}>Retry</Button><Button variant="bare" onClick={() => go('queue')}>Back to queue</Button></div>;
+  else if (screen === 'team' && workspace.me.permissions.includes('manage')) content = <Team {...{ workspace, workspaceId }} />;
+  else if (screen === 'imports' && workspace.me.permissions.includes('import')) content = <Imports go={go} demo={mode === 'demo'} />;
   else if (screen === 'intake' && role === 'marketing') content = <Intake demo={mode === 'demo'} back={() => go('queue')} />;
-  else if (screen === 'placements') content = <Placements items={workspace.submissions} go={go} />;
+  else if (screen === 'placements') content = <Placements items={workspace.submissions} {...listProps} />;
   else if (screen === 'placement' && item && canVerify(item)) content = <Placement key={item.id} {...{ item, role, go, guided }} />;
   else if (screen === 'revise' && item?.status === 'changes_requested' && role === 'marketing') content = <Revise {...{ item, go, guided }} />;
   else if (screen === 'compare' && item?.versions.length > 1) content = <Compare key={item.id} {...{ item, go }} />;
@@ -235,20 +279,20 @@ export default function App() {
     handoff={<Handoff {...{ mode, role, workspaceId, flash }} recordId={item.id} />} />;
   else content = <>
     {route.id && !item && <p className="notice-box warn unavailable-record" role="status">This submission is unavailable in your workspace.</p>}
-    <Queue workspace={workspace} go={go} />
+    <Queue {...listProps} />
   </>;
 
-  return <WorkspaceUi.Provider value={{ busy, refresh, flash, openProof, preflight, mutate }}>
+  return <WorkspaceUi.Provider value={{ workspace, api, busy, refresh, flash, openProof, preflight, mutate }}>
     <header id="top"><div className="brand-area"><button className="brand brand-button" type="button" onClick={() => role ? go('queue') : location.assign('/')}>
       <span className="brand-mark"><Icon name="shield" /></span>ClearPath<span className="brand-light"> Financial</span></button>
       <span className="brand-separator" /><span className="brand-context">Marketing Compliance</span></div>
       <div className="top-right">
         {mode && <a className="environment-label" href={accessUrl(mode)}>{mode === 'demo' ? 'Demo' : 'Live'}</a>}
         {role && <><span className="avatar">{roleNames[role][0]}</span><span className="persona">
-          <strong>{roleNames[role]}</strong><small>{workspace.name}</small></span></>}
+          <strong>{workspace.me.name}</strong><small>{roleNames[role]} · {workspace.name}</small></span></>}
       </div></header>
     <div className={'layout' + (!role ? ' full-width' : '')}>
-      {role && <Sidebar {...{ screen, role, go, leave, mode, workspaceId }} workspace={workspace.name} />}
+      {role && <Sidebar me={workspace.me} {...{ screen, role, go, leave, mode, workspaceId }} workspace={workspace.name} />}
       <main id="main" ref={main} tabIndex={-1}>{content}</main>
     </div>
     <div className="toast" role="status" hidden={!toast}>{toast}</div>

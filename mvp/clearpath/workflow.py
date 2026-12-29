@@ -1,9 +1,10 @@
 from datetime import timedelta
 
 from clearpath.common import AppError, require_role, timestamp, utc_now
-from clearpath.modules import affiliate, approval, feedback, intake, queue, versions
+from clearpath.modules import assignment, affiliate, approval, feedback, intake, queue, versions
 
 TRANSITIONS = {
+    "assign": ("compliance", None),
     "claim": ("compliance", queue.claim),
     "request_changes": ("compliance", feedback.request_changes),
     "finding_disposition": ("compliance", feedback.record_disposition),
@@ -14,11 +15,18 @@ TRANSITIONS = {
 }
 
 
-def apply(workspace, role, command, now=None):
+def apply(workspace, role, command, now=None, actor=None, loads=None):
     at = timestamp(now or utc_now())
     action = command.get("action")
     if action == "submit":
-        return intake.submit(workspace, role, command, at)
+        if actor and command.get("product") not in actor["products"]:
+            raise AppError(403, "This product is outside your access.")
+        identifier = intake.submit(workspace, role, command, at)
+        if actor:
+            item = workspace["submissions"][0]
+            item["authors"] = [actor["id"]]
+            assignment.route(workspace, item, actor, loads)
+        return identifier
     if not isinstance(action, str) or action not in TRANSITIONS:
         raise AppError(400, "Unknown workflow action.")
     expected_role, transition = TRANSITIONS[action]
@@ -30,7 +38,21 @@ def apply(workspace, role, command, now=None):
     revision, version = command.get("revision"), command.get("version")
     if type(revision) is not int or type(version) is not int or revision != item["revision"] or version != current["number"]:
         raise AppError(409, "The submission changed in another session. Refresh it before continuing.")
-    transition(item, current, command, at)
+    if actor:
+        assignment.authorize(workspace, item, actor, action)
+    if action == "assign":
+        assignment.assign(workspace, item, actor, command, at)
+    else:
+        transition(item, current, {**command, "_demo": workspace.get("mode") != "live"}, at)
+    if actor:
+        item["activity"][-1].update(actor=actor["name"], actorId=actor["id"])
+        if action == "approve":
+            item["decision"].update(actor=actor["name"], actorId=actor["id"])
+        if action in ("revise", "submit_correction") and actor["id"] not in item["authors"]:
+            item["authors"].append(actor["id"])
+            if not assignment.current(workspace, item):
+                assignment.route(workspace, item, actor)
+
     item["revision"] += 1
     return item["id"]
 

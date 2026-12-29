@@ -8,7 +8,7 @@ export default function Intake({ back, demo }) {
   const [affiliate, setAffiliate] = useState(true);
   const [findings, setFindings] = useState(null);
   const [error, setError] = useState('');
-  const { mutate, preflight } = useWorkspaceUi();
+  const { mutate, preflight, workspace } = useWorkspaceUi();
 
   async function sample() {
     const date = new Date();
@@ -42,11 +42,11 @@ export default function Intake({ back, demo }) {
   }
 
   return <><Back onClick={back}>My submissions</Back><Intro title="New submission" detail="Send the creative, launch details, and evidence needed for review.">
-    {demo && <Button glyph="copy" variant="secondary" onClick={sample}>Use sample creative</Button>}</Intro>
+    {demo && workspace.me.products.includes('Personal loan') && <Button glyph="copy" variant="secondary" onClick={sample}>Use sample creative</Button>}</Intro>
     <form ref={formRef} className="form-stack" onSubmit={submit} onInput={() => setFindings(null)}>
       <Panel title="Submission details"><div className="fields">
         <Field label="Creative title" name="title" required /><Field label="Target launch date" name="launch" type="date" required />
-        <Field label="Product" name="product" value="Personal loan" options={['Personal loan', 'Credit card', 'Mortgage']} />
+        <Field label="Product" name="product" value={workspace.me.products[0]} options={workspace.me.products} />
         <Field label="Channel" name="channel" value="Affiliate" options={['Affiliate', 'Email', 'Web', 'Paid social']}
           onChange={event => setAffiliate(event.target.value === 'Affiliate')} />
         <div hidden={!affiliate}><Field label="Affiliate partner" name="partner" required={affiliate} disabled={!affiliate} limit={100} /></div>

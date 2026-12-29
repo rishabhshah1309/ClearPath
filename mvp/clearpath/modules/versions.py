@@ -15,7 +15,7 @@ def snapshot(details, data, number, at, note=""):
 
 def revise(item, current, command, at):
     require_status(item, "changes_requested")
-    if len(item["versions"]) >= 8:
+    if command.get("_demo", True) and len(item["versions"]) >= 8:
         raise AppError(409, "This demo submission has reached its version limit.")
     note = read_text(command.get("note"), "a summary of what changed", 900)
     proof = command.get("proof") or (current.get("proof") if command.get("keepProof") is True else None)

@@ -346,3 +346,43 @@ td:first-child { min-width: 205px; }
 }
 
 .queue-tools { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+
+/* Workspace onboarding, team administration and routing */
+.queue-head { flex-wrap: wrap; gap: 12px; }
+.queue-tools select { max-width: 180px; }
+.queue-tools input { max-width: 170px; }
+.member-line, .member-heading, .assignment, .pagination, .selection-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+}
+.member-line { padding: 17px 0; border-top: 1px solid var(--soft); }
+.member-line:first-child { padding-top: 0; border: 0; }
+.member-line:last-child { padding-bottom: 0; }
+.member-line small, .assignment small, .import-help small { display: block; margin-top: 4px; color: var(--muted); }
+.member-heading { justify-content: flex-start; }
+.member-line strong, .import-help strong, .invite strong { overflow-wrap: anywhere; }
+.member-line .form-actions { gap: 5px; }
+.assignment { border-bottom: 1px solid var(--line); padding: 12px 0; margin-bottom: 16px; }
+.assignment select { width: auto; max-width: 100%; }
+.invite { margin-bottom: 18px; }
+.invite details { margin-top: 12px; }
+.invite summary { cursor: pointer; font-size: .85rem; }
+.fields fieldset { display: grid; gap: 10px; border: 1px solid var(--line); border-radius: 9px; padding: 13px; min-width: 0; }
+.fields legend { font-weight: 650; font-size: .87rem; }
+.fields small, .sheet-controls small, .pagination small { color: var(--muted); font-weight: 400; }
+.map-grid { grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); }
+.map-grid select, .map-grid label, .fields > label, .assignment .form-actions { min-width: 0; }
+.sheet-controls { margin-top: 18px; }
+.sheet-controls input[type=number] { max-width: 75px; }
+.selection-bar { margin: 22px 0 12px; }
+.import-table { max-height: 435px; overflow: auto; }
+.import-table th { position: sticky; top: 0; }
+.import-table td { overflow-wrap: anywhere; white-space: normal; }
+.pagination { padding: 14px 20px; border-top: 1px solid var(--line); }
+@media(max-width: 960px) {
+  .team-editor > .panel { grid-row: 1; }
+  .team-editor { grid-template-columns: minmax(0, 1fr); }
+}
+@media(max-width: 650px) {
+  .queue-tools, .queue-tools .filter { width: 100%; justify-content: space-between; }
+  .queue-tools select, .queue-tools input { width: 68%; max-width: none; }
+}

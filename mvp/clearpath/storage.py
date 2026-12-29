@@ -31,6 +31,7 @@ class MemoryStore:
     def __init__(self):
         self._workspaces = {}
         self._proofs = {}
+        self._records = {}
         self._lock = Lock()
 
     def create(self, identifier, value):
@@ -63,6 +64,15 @@ class MemoryStore:
     def retain_proof(self, identifier, proof):
         # This local store retains uploads in memory for the life of the process.
         return None
+
+
+    def write_records(self, identifier, batch, records, expires_at):
+        with self._lock:
+            self._records[identifier, batch] = deepcopy(records)
+
+    def read_records(self, identifier, batch):
+        with self._lock:
+            return deepcopy(self._records.get((identifier, batch)))
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -189,3 +199,9 @@ class BlobStore:
     def read_proof(self, identifier, proof_id):
         value, _ = self._get(f"{self._prefix}proofs/{identifier}/{proof_id}.json")
         return value
+
+    def write_records(self, identifier, batch, records, expires_at):
+        self._put(f"{self._prefix}reviews/{identifier}/{batch}.json", records, days_left(expires_at))
+
+    def read_records(self, identifier, batch):
+        return self._get(f"{self._prefix}reviews/{identifier}/{batch}.json")[0]

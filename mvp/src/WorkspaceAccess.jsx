@@ -42,7 +42,7 @@ function RoleLinks({ mode, links, flash }) {
     </article>;
   })}</div><p className="link-note">{draft
     ? 'Open either role or use both links in separate tabs. Demo access expires after seven days.'
-    : 'Save both access links before sharing them with their intended roles. A link grants access to its named role.'}</p></>;
+    : 'Save each link privately for its named owner. Use Team & access in Compliance to add more members.'}</p></>;
 }
 
 export function WorkspaceLauncher({ mode, links, create, error, flash }) {
@@ -62,9 +62,12 @@ export function WorkspaceLauncher({ mode, links, create, error, flash }) {
       </div> : <Panel title="Set up a live workspace">
         <form className="fields stack workspace-name" onSubmit={async event => {
           event.preventDefault();
-          const name = new FormData(event.currentTarget).get('name');
-          if (await create({ name })) setCreatingNew(false);
+          const fields = Object.fromEntries(new FormData(event.currentTarget));
+          if (await create(fields)) setCreatingNew(false);
         }}><Field label="Workspace name" name="name" required limit={80} placeholder="e.g. ClearPath Marketing" />
+          <div className="fields"><Field label="Marketing lead" name="marketer" placeholder="Full name" required limit={64} />
+            <Field label="Compliance lead" name="reviewer" placeholder="Full name" required limit={64} /></div>
+          <small>The Compliance lead manages team access and assignments. Save each private link for its named owner.</small>
           <Button type="submit" glyph="plus">Create live workspace</Button></form>
       </Panel>}
     {error && <p className="form-error" role="alert">{error}</p>}

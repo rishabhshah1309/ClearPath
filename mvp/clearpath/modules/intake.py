@@ -46,7 +46,7 @@ def draft_preflight(role, draft):
 def submit(workspace, role, command, at):
     require_role(role, "marketing")
     submissions = workspace["submissions"]
-    if len(submissions) >= 16:
+    if workspace.get("mode") != "live" and len(submissions) >= 16:
         raise AppError(409, "This workspace has reached its submission limit.")
     details = intake_details(command)
     version = snapshot(details, command, 1, at)

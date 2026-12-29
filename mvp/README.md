@@ -7,9 +7,16 @@ ClearPath Review is a shared marketing compliance workspace for a fictional cons
 | [Guided demo](https://clearpath-review-rose.vercel.app/demo) | Sample cases and blank practice workspaces | Private, expires after seven days |
 | [Live workspace](https://clearpath-review-rose.vercel.app/live) | Marketing submissions, creative files, approvals, and placement history | Private, no demo expiration |
 
-Create a named live workspace and save the two role access links. Marketing can submit PDF, PNG, or JPEG creative files up to 2 MB with the exact copy and supporting evidence. Each version retains its linked file. From the submitted record, choose **Open in Compliance** to open the same submission with Compliance access. **Copy review link** shares the record address without the role credential. A recipient without that role's access will be prompted for their access link.
+Name the workspace and its two leads, then save their private access links separately. Marketing can submit PDF, PNG, or JPEG creative files up to 2 MB with the exact copy and supporting evidence. Each version retains its linked file. From the submitted record, choose **Open in Compliance** to open the same submission with Compliance access. **Copy review link** shares the record address without the role credential. A recipient without that role's access will be prompted for their access link.
 
 **Quick evaluator path.** Select **Start guided demo**, open the two role links, and choose **Open guided case** in Compliance. The three sample cases cover an affiliate loan landing page, a credit card email, and a mortgage guide. Try the payment finding in the loan case. Keep the existing Marketing and Compliance tabs open to see each handoff.
+
+## Onboard a team
+
+1. Open **Compliance → Team & access**. Add a member, choose their products and permissions, then copy the private link for that person. The lead can edit permissions, revoke access and replace links. A role change issues a new credential. The activity feed records member actions. Team managers can delegate privileges and replace credentials, so reserve management for trusted leads.
+2. In **Marketing → Import reviews**, use **Try sample workbook** in the demo or download the empty Excel template. Upload UTF-8 CSV or Excel XLSX up to 2 MB and 250 rows. Select a sheet and header, match fields and review individual errors. Use ISO dates or US month/day/year. Formulas are ignored. Select valid rows to submit as a batch. Reimporting a legacy ID or matching creative skips it. An earlier decision stays in the source panel. Only a new review can approve publication.
+3. Filter the product-scoped queue by reviewer, status or a legacy ID. Automatic assignment considers product eligibility, availability and the smallest open workload. Reviewers keep their assignments across revisions. Leads can reassign from a submission. Unassigned work can be claimed. A creator or contributor cannot review their own work, including after a role change. Revoking access or removing a product clears affected assignments.
+4. Confirm that opening the same submission as another reviewer leaves decisions disabled. Reviewers need explicit approval and hold release privileges for those actions. Marketing can submit corrections. All permissions and product restrictions are enforced by the API, including proof downloads.
 
 ## Walk through all seven modules
 
@@ -41,6 +48,9 @@ Each workflow module has a React folder and a Python file. The React components 
 
 | Module | React | Python |
 |---|---|---|
+| Imports | [imports/](src/modules/imports/) | [imports.py](clearpath/modules/imports.py) |
+| Team access | [team/](src/modules/team/) | [team.py](clearpath/modules/team.py) |
+| Reviewer assignment | [assignment/](src/modules/assignment/) | [assignment.py](clearpath/modules/assignment.py) |
 | Intake | [intake/](src/modules/intake/) | [intake.py](clearpath/modules/intake.py) |
 | Queue and routing | [queue/](src/modules/queue/) | [queue.py](clearpath/modules/queue.py) |
 | Preflight | [preflight/](src/modules/preflight/) | [preflight.py](clearpath/modules/preflight.py) |
@@ -58,6 +68,9 @@ The workspace design takes its layout cues from [Hallmark’s Dusk theme](https:
 Use Node.js 22 for the React build and Python 3.12 or later for the API. From this directory:
 
 ```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install openpyxl==3.1.5 defusedxml==0.7.1
 npm ci
 npm test
 npm run dev
@@ -65,11 +78,17 @@ npm run dev
 
 Open [localhost:4173](http://localhost:4173). The local Python server stores demo workspaces in memory. Vercel builds this directory as the project root, serves the React build in `dist/`, and runs the Python function at `/api/workspace`. The hosted app uses the private store connected through `BLOB_READ_WRITE_TOKEN`. Live records and retained creative files use the `live/` namespace. Live uploads that have not been attached expire after one day.
 
-- Each workspace link grants a single role. Demo access expires after seven days. Live workspace access uses a bearer link that stays valid. The secret moves from the URL fragment into the tab’s session storage. Only its digest is stored on the server.
+- Each access link grants the current permissions of a named member. Demo access expires after seven days. Live workspace access uses a bearer link valid until replaced or revoked. There is no identity provider, email verification or MFA. The creator sees both initial links, so use synthetic data for evaluation. The secret moves from the URL fragment into the tab’s session storage. Only its digest is stored on the server.
 - Version snapshots and the approval are retained as separate records within a submission. Conditional storage writes reject stale concurrent changes. Each mutation carries a request ID for retries.
 - Creative proofs are limited to 2 MB and stored privately. Reviewers can view image proofs and download the proof for each version. PDF proofs are downloadable. Marketing supplies exact copy for the automated checks.
-- Preflight is a targeted set of heuristics. Affiliate verification compares reviewer-entered copy and URL against the approved snapshot. Role links provide demo access and decisions are attributed to the role.
+- Preflight is a targeted set of heuristics. Affiliate verification compares reviewer-entered copy and URL against the approved snapshot. New decisions include the member name and ID. Existing shared links become the corresponding lead accounts on migration. Replace shared credentials before using named assignments.
 - Marketing submits corrections and proof. Compliance alone can place, verify, and release holds. A new discrepancy recorded after verification invalidates that verification before release.
+
+## Storage and boundaries
+
+Live workspaces keep a private, versioned directory of queue summaries, membership, proof references and retry keys. Full reviews are immutable snapshot objects, grouped in batches of up to 50 on import. Opening a record fetches its batch. A single edit writes one new review snapshot and conditionally swaps the directory using its ETag. A rejected write cannot publish a partial import. Old inline workspaces migrate on their next successful write. The queue returns 25 records per page and unchanged polls skip detail reads. Live records no longer have the demo caps of 16 submissions, eight versions, 16 checks and eight corrections.
+
+This is a bounded-workload design. The directory is still read for authorization and filtering, and writes within one workspace contend on its ETag. Superseded snapshots and abandoned writes need a retention and garbage collection policy. For sustained concurrent enterprise loads, move the directory and event history to indexed transactional storage. Keep private file storage separate. The import stores mapped fields, file checksum, sheet and row, without retaining the workbook. Review the 2 MB proof limit, auth, logs, retention and recovery before processing real customer data.
 
 ## PromptArmor and the assignment
 
