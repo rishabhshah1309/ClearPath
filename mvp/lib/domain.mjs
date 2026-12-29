@@ -1,0 +1,168 @@
+import { randomUUID } from 'node:crypto';
+
+export class AppError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+const PRODUCTS = ['Personal loan', 'Credit card', 'Mortgage'];
+const CHANNELS = ['Affiliate', 'Email', 'Web', 'Paid social'];
+const CLOSED_END_RULE = 'https://www.ecfr.gov/current/title-12/chapter-X/part-1026/subpart-C/section-1026.24#p-1026.24(d)';
+const OPEN_END_RULE = 'https://www.ecfr.gov/current/title-12/chapter-X/part-1026/subpart-B/section-1026.16';
+const MORTGAGE_RULE = 'https://www.ecfr.gov/current/title-12/chapter-X/part-1014/section-1014.3';
+const AFFILIATE_RULE = 'https://www.ftc.gov/business-guidance/resources/ftcs-endorsement-guides-what-people-are-asking';
+
+function readText(input, label, limit, required = true) {
+  if (input == null && !required) return '';
+  if (typeof input !== 'string') throw new AppError(422, `Enter ${label}.`);
+  const value = input.trim();
+  if (required && !value) throw new AppError(422, `Enter ${label}.`);
+  if (value.length > limit) throw new AppError(422, `${label[0].toUpperCase() + label.slice(1)} can be at most ${limit} characters.`);
+  return value;
+}
+
+function choice(value, options, label) {
+  if (!options.includes(value)) throw new AppError(422, `Choose ${label}.`);
+  return value;
+}
+
+function url(value, required) {
+  const input = readText(value, 'a placement URL', 400, required);
+  if (!input) return '';
+  try {
+    const parsed = new URL(input);
+    if (!['https:', 'http:'].includes(parsed.protocol) || parsed.username || parsed.password) throw new Error();
+    return parsed.href;
+  } catch {
+    throw new AppError(422, 'Enter a valid http or https placement URL.');
+  }
+}
+
+function launch(value) {
+  const date = readText(value, 'a launch date', 10);
+  const parsed = new Date(date + 'T12:00:00Z');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(parsed.valueOf()) || parsed.toISOString().slice(0, 10) !== date) {
+    throw new AppError(422, 'Enter a valid launch date.');
+  }
+  return date;
+}
+
+function intakeDetails(draft) {
+  const channel = choice(draft.channel, CHANNELS, 'a channel');
+  return {
+    title: readText(draft.title, 'a creative title', 140),
+    product: choice(draft.product, PRODUCTS, 'a product'),
+    channel,
+    launch: launch(draft.launch),
+    partner: channel === 'Affiliate' ? readText(draft.partner, 'the affiliate partner name', 100) : '',
+    url: url(draft.url, channel === 'Affiliate')
+  };
+}
+
+export function scan(copy, product, channel) {
+  const findings = [];
+  const add = (id, title, excerpt, guidance, label, source) => findings.push({ id, title, excerpt, guidance, label, source });
+  const payment = copy.match(/\$\s*\d[\d,.]*\s*(?:\/\s*(?:mo\b|month\b)|per month\b|a month\b|monthly\b)/i);
+  if (payment && product !== 'Credit card') {
+    add('payment', 'Advertised payment amount', payment[0], 'Check the applicable repayment terms and APR against the actual offer and how they are shown in the creative.', 'Regulation Z § 1026.24(d)', CLOSED_END_RULE);
+  }
+  const card = copy.match(/\b(?:\d+(?:\.\d+)?\s*%\s*(?:intro(?:ductory)?\s+)?APR|no annual fee)\b/i);
+  if (card && product === 'Credit card') {
+    add('card', 'Card promotion terms', card[0], 'Verify the terms of the offer and which disclosures apply to the rate or fee claim.', 'Regulation Z § 1026.16', OPEN_END_RULE);
+  }
+  const mortgage = copy.match(/\b(?:guaranteed (?:mortgage )?approval|government[- ](?:approved|endorsed)|pre[- ]?qualification guarantees)\b/i);
+  if (mortgage && product === 'Mortgage') {
+    add('mortgage', 'Mortgage representation', mortgage[0], 'Verify the claim against the product and distinguish prequalification from a commitment.', 'Regulation N § 1014.3', MORTGAGE_RULE);
+  }
+  if (channel === 'Affiliate' && !/\b(?:we (?:may )?(?:earn|receive) (?:a )?(?:commission|compensation)|paid partnership|sponsored by)\b/i.test(copy)) {
+    add('affiliate', 'Affiliate compensation disclosure', '', 'Verify the partner’s relationship and assess whether the placement needs a clear disclosure near the recommendation.', 'FTC Endorsement Guides', AFFILIATE_RULE);
+  }
+  return findings;
+}
+
+function snapshot(details, data, number, at, note = '') {
+  const copy = readText(data.copy, 'the exact creative copy', 5000);
+  return {
+    number, at, by: 'marketing', copy, note,
+    evidence: readText(data.evidence, 'supporting offer evidence', 1800),
+    findings: scan(copy, details.product, details.channel)
+  };
+}
+
+function append(item, type, role, version, at) {
+  item.activity.push({ type, role, version, at });
+  item.updatedAt = at;
+}
+
+export function apply(workspace, role, command, now = new Date()) {
+  const at = now.toISOString();
+  const { action } = command;
+  if (action === 'submit') {
+    requireRole(role, 'marketing');
+    if (workspace.submissions.length >= 16) throw new AppError(409, 'This demo workspace has reached its submission limit.');
+    const details = intakeDetails(command);
+    const version = snapshot(details, command, 1, at);
+    const item = {
+      id: randomUUID(), reference: 'CP-' + (101 + workspace.submissions.length), ...details,
+      status: 'submitted', revision: 1, versions: [version], changes: [], decision: null, activity: []
+    };
+    append(item, 'Submitted for review', role, 1, at);
+    workspace.submissions.unshift(item);
+    return item.id;
+  }
+
+  if (!['claim', 'request_changes', 'revise', 'approve'].includes(action)) throw new AppError(400, 'Unknown workflow action.');
+  requireRole(role, action === 'revise' ? 'marketing' : 'compliance');
+  const item = workspace.submissions.find(record => record.id === command.id);
+  if (!item) throw new AppError(404, 'Submission unavailable.');
+  const current = item.versions.at(-1);
+  if (command.revision !== item.revision || command.version !== current.number) {
+    throw new AppError(409, 'The submission changed in another session. Refresh it before continuing.');
+  }
+
+  if (action === 'claim') {
+    requireStatus(item, ['submitted', 'resubmitted']);
+    item.status = 'in_review';
+    append(item, 'Review started', role, current.number, at);
+  }
+  if (action === 'request_changes') {
+    requireStatus(item, ['in_review']);
+    const note = readText(command.note, 'the changes required', 1600);
+    const quote = readText(command.quote, 'the cited excerpt', 320, false);
+    if (quote && !current.copy.includes(quote)) throw new AppError(422, 'Choose an excerpt from this version of the creative.');
+    item.changes.push({ version: current.number, note, quote, at, by: role });
+    item.status = 'changes_requested';
+    append(item, 'Changes requested', role, current.number, at);
+  }
+  if (action === 'revise') {
+    requireStatus(item, ['changes_requested']);
+    if (item.versions.length >= 8) throw new AppError(409, 'This demo submission has reached its version limit.');
+    const note = readText(command.note, 'a summary of what changed', 900);
+    const revised = snapshot(item, command, current.number + 1, at, note);
+    if (revised.copy === current.copy && revised.evidence === current.evidence) {
+      throw new AppError(422, 'Update the creative or evidence before resubmitting.');
+    }
+    item.versions.push(revised);
+    item.status = 'resubmitted';
+    append(item, 'Revision submitted', role, revised.number, at);
+  }
+  if (action === 'approve') {
+    requireStatus(item, ['in_review']);
+    if (command.confirmed !== true) throw new AppError(422, 'Confirm that you reviewed this version, its evidence, and its placement.');
+    item.decision = { version: current.number, at, by: role, rationale: readText(command.note, 'the approval rationale', 1600) };
+    item.status = 'approved';
+    append(item, 'Approved', role, current.number, at);
+  }
+  item.revision++;
+  return item.id;
+}
+
+function requireRole(actual, expected) {
+  if (actual !== expected) throw new AppError(403, `This action is available to ${expected} only.`);
+}
+
+function requireStatus(item, allowed) {
+  if (!allowed.includes(item.status)) throw new AppError(409, 'This submission is no longer at the required review stage.');
+}
