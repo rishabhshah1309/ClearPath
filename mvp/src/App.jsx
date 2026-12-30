@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import Analytics from './modules/analytics/Analytics.jsx';
 import Notifications from './modules/notifications/Notifications.jsx';
 import Guide, { rememberGuide } from './modules/guide/Guide.jsx';
+import Rules from './modules/rules/Rules.jsx';
 import Team from './modules/team/Team.jsx';
 import Imports from './modules/imports/Imports.jsx';
 import Intake from './modules/intake/Intake.jsx';
@@ -24,11 +25,12 @@ const messages = {
 const placements = ['observe_placement', 'hold_placement', 'submit_correction', 'verify_correction', 'release_hold'];
 function Sidebar({ unread, me, screen, role, workspace, mode, workspaceId, go, leave }) {
   const links = [
-    ['queue', role === 'marketing' ? 'My submissions' : 'Review queue', 'queue', !['analytics', 'notifications', 'intake', 'placements', 'placement', 'team', 'imports'].includes(screen)],
+    ['queue', role === 'marketing' ? 'My submissions' : 'Review queue', 'queue', !['analytics', 'notifications', 'intake', 'placements', 'placement', 'team', 'rules', 'imports'].includes(screen)],
     ...(role === 'marketing' ? [['intake', 'New submission', 'plus', screen === 'intake']] : []),
     ['notifications', 'Notifications', 'bell', screen === 'notifications'],
     ...(role === 'compliance' ? [['analytics', 'Analytics', 'chart', screen === 'analytics']] : []),
     ...(me.permissions.includes('import') ? [['imports', 'Import reviews', 'file', screen === 'imports']] : []),
+    ...(me.permissions.includes('rules') ? [['rules', 'Rule management', 'rules', screen === 'rules']] : []),
     ...(me.permissions.includes('manage') ? [['team', 'Team & access', 'shield', screen === 'team']] : []),
     ['placements', 'Affiliate placements', 'link', ['placements', 'placement'].includes(screen)],
   ];
@@ -112,6 +114,7 @@ export default function App() {
     const params = new URLSearchParams(state.filters);
     if (state.route.id) params.set('review', state.route.id);
     if (state.route.screen === 'placements') params.set('list', 'placements');
+    if (state.route.screen === 'rules') params.set('list','rules');
     if (state.route.screen === 'analytics') params.set('list','analytics');
     if (poll && state.workspace) {
       params.set('since', state.workspace.generation);
@@ -154,6 +157,11 @@ export default function App() {
       if (announce) flash('Workspace refreshed.');
     } catch (failure) {
       if (activeToken !== token.current || sequence.current !== seq) return;
+      if (failure.status === 403 && state.route.screen === 'rules') {
+        flash('Rule management requires Compliance access for this workspace.');
+        go('queue');
+        return;
+      }
       if (failure.status === 404 && state.route.id) {
         flash(failure.message);
         go('queue');
@@ -208,8 +216,8 @@ export default function App() {
       return await run(async () => {
         const created = await request(null, 'POST', { action: 'create', mode: entry.mode, ...fields });
         for (const role of Object.keys(roleNames)) rememberAccess(created.mode, role, created[role]);
-        if (practice === 'queue' && created.mode === 'demo') {
-          location.assign(accessUrl('demo','compliance',{workspaceId:created.id,token:created.compliance}));
+        if (['queue','rules'].includes(practice) && created.mode === 'demo') {
+          location.assign(accessUrl('demo','compliance',{workspaceId:created.id,token:created.compliance,view:practice}));
         } else if (practice && created.mode === 'demo') {
           rememberGuide(created.id, 'practice');
           location.assign(accessUrl('demo', 'marketing', { workspaceId: created.id, token: created.marketing, view:'intake' }));
@@ -254,8 +262,9 @@ export default function App() {
       try {
         const next = await request(token.current, 'POST', { ...command, requestId: pending.current.id });
         pending.current = null;
-        const { token: access, user, ...clean } = next;
+        const { token: access, user, ruleId, rulePreview, ...clean } = next;
         setWorkspace(clean);
+        if (action.endsWith('_rule')) return { library:clean.ruleLibrary, ruleId:ruleId || input.ruleId, rulePreview };
         if (action === 'bulk' || action === 'acknowledge') {
           if (action === 'bulk') setFilters(current=>({...current}));
           flash(action==='bulk' ? 'Queue updated.' : 'Notifications updated.');
@@ -317,11 +326,12 @@ export default function App() {
     <Button glyph="refresh" onClick={() => refresh(true)}>Try again</Button><Button variant="bare" onClick={() => leave()}>Leave session</Button></div>;
   else if (!role && entry.role) content = <RoleAccess {...entry} error={error} />;
   else if (!role && mode) content = <WorkspaceLauncher {...{ mode, links, create, practice, error, flash }} />;
-  else if (!role) content = <Portal error={error} start={path=>create({mode:'demo',sample:path==='queue'},path)} />;
+  else if (!role) content = <Portal error={error} start={path=>create({mode:'demo',sample:path!=='tour'},path)} />;
   else if (route.id && !item) content = <div className="form-actions"><p role="status">Opening submission…</p>
     <Button variant="bare" onClick={() => refresh(true)}>Retry</Button><Button variant="bare" onClick={() => go('queue')}>Back to queue</Button></div>;
   else if (screen === 'analytics' && role === 'compliance') content = <Analytics {...listProps} />;
   else if (screen === 'notifications') content = <Notifications workspace={workspace} go={go} />;
+  else if (screen === 'rules' && workspace.me.permissions.includes('rules')) content = <Rules workspace={workspace} />;
   else if (screen === 'team' && workspace.me.permissions.includes('manage')) content = <Team {...{ workspace, workspaceId }} />;
   else if (screen === 'imports' && workspace.me.permissions.includes('import')) content = <Imports go={go} demo={mode === 'demo'} />;
   else if (screen === 'intake' && role === 'marketing') content = <Intake demo={mode === 'demo'} back={() => go('queue')} />;

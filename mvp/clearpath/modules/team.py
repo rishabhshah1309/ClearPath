@@ -8,11 +8,15 @@ from clearpath.common import AppError, read_text
 from clearpath.modules.intake import PRODUCTS
 
 ACTIONS = ("add_member", "edit_member", "rotate_member", "revoke_member")
-PERMISSIONS = {"marketing": ("import",), "compliance": ("approve", "assign", "release", "manage")}
+PERMISSIONS = {"marketing": ("import",), "compliance": ("approve", "assign", "release", "manage", "rules")}
 
 
 def ensure_team(workspace, names=None):
     if "members" in workspace:
+        # Existing workspaces predate delegated policy access.
+        lead = next((m for m in workspace["members"] if m["id"] == "compliance"), None)
+        if lead and "rules" not in lead["permissions"]:
+            lead["permissions"].append("rules")
         return
     names = names or {}
     workspace["members"] = [
@@ -80,6 +84,8 @@ def configure(workspace, actor, command, at):
             raise AppError(422, "The workspace lead must retain Compliance and team management.")
         if member is actor and role != actor["role"]:
             raise AppError(422, "Ask another lead to change your role.")
+        if member["id"] == "compliance" and "rules" not in permissions:
+            permissions = [*permissions, "rules"]
         member.update(name=name, role=role, products=list(dict.fromkeys(products)),
                       permissions=list(dict.fromkeys(permissions)), available=command.get("available", True) is True)
     result = {}

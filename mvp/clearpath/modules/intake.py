@@ -38,9 +38,9 @@ def intake_details(draft):
     }
 
 
-def draft_preflight(role, draft):
+def draft_preflight(role, draft, workspace=None):
     require_role(role, "marketing")
-    return snapshot(intake_details(draft), draft, 1, "")["findings"]
+    return snapshot(intake_details(draft), draft, 1, "", workspace=workspace)["findings"]
 
 
 def submit(workspace, role, command, at):
@@ -49,7 +49,7 @@ def submit(workspace, role, command, at):
     if workspace.get("mode") != "live" and len(submissions) >= 16:
         raise AppError(409, "This workspace has reached its submission limit.")
     details = intake_details(command)
-    version = snapshot(details, command, 1, at)
+    version = snapshot(details, command, 1, at, workspace=workspace)
     item = {"id": str(uuid4()), "reference": f"CP-{101 + len(submissions)}", **details,
             "status": "submitted", "revision": 1, "versions": [version], "changes": [], "decision": None, "activity": []}
     item["reviewDue"] = review_due(item, version)

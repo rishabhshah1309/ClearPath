@@ -11,7 +11,7 @@ from urllib.parse import parse_qs
 from uuid import uuid4
 
 from clearpath import index
-from clearpath.modules import ai_preflight, ai_review, imports, revision_comparison, team, lifecycle, notifications, bulk
+from clearpath.modules import ai_preflight, ai_review, imports, revision_comparison, team, lifecycle, notifications, bulk, rules
 from clearpath.common import AppError, read_text, require_role, timestamp, utc_now
 from clearpath.storage import encode_json, unpack_directory
 from clearpath.workflow import apply, build_sample
@@ -70,6 +70,8 @@ def request_data(environ):
         raise AppError(400, "Request must be a JSON object.")
     if data.get("action") == "ai_review" and len(raw) > 48000:
         raise AppError(413, "AI request is too large.")
+    if data.get("action") == "test_rule" and len(raw) <= 48000:
+        return data
     if len(raw) > 16000 and data.get("action") not in ("attach_proof", "preview_import", "import_reviews", "ai_review"):
         raise AppError(413, "Request is too large.")
     return data
@@ -226,6 +228,10 @@ class WorkspaceService:
             user = user_for(workspace, mode, key, now)
             role = user["role"]
             action = command.get("action")
+            view_options = {"page": "1"}
+            if action in rules.ACTIONS:
+                rules.authorize(user)
+                view_options["list"] = "rules"
             operations = workspace["operations"]
             replay = next((operation for operation in operations if operation["id"] == request_id and operation.get("actor", operation["role"]) == user["id"]), None)
             if replay:
@@ -234,7 +240,10 @@ class WorkspaceService:
                 selected = index.load(store, workspace, user, replay["selectedId"]) if replay.get("selectedId") else None
                 if action in team.ACTIONS:
                     raise AppError(409, "Already saved. Refresh and replace the member’s link if needed.")
-                return {**index.view(workspace, user, now, selected), "imported": replay.get("imported")}
+                result = index.view(workspace, user, now, selected, view_options)
+                if action in rules.ACTIONS:
+                    result["ruleId"] = replay.get("ruleId")
+                return {**result, "imported": replay.get("imported")}
             proof_id = command.get("proofId")
             if proof_id and uploaded is None and command.get("action") in ("submit", "revise", "submit_correction"):
                 require_role(role, "marketing")
@@ -250,6 +259,8 @@ class WorkspaceService:
                 for row in rows:
                     lifecycle.expire(row, now)
                 notifications.acknowledge(workspace, user, rows, lifecycle.today(now), command)
+            elif action in rules.ACTIONS:
+                extra = rules.change(workspace, user, command, timestamp(now), store)
             elif action == "bulk":
                 bulk.execute(store, workspace, user, command, now)
             elif action in team.ACTIONS:
@@ -276,11 +287,13 @@ class WorkspaceService:
                 retained = True
             operations.append({"id": request_id, "role": role, "actor": user["id"], "hash": command_hash,
                                "selectedId": selected["id"] if selected else None, "imported": extra.get("imported")})
+            if action in rules.ACTIONS:
+                operations[-1]["ruleId"] = extra["ruleId"]
             workspace["generation"] += 1
             index.persist(store, workspace)
             del operations[:-750]
             if store.replace(identifier, workspace, tag):
-                return {**index.view(workspace, user, now, selected, {"page": "1"}), **extra}
+                return {**index.view(workspace, user, now, selected, view_options), **extra}
         raise AppError(409, "Other changes are being saved. Refresh and try again.")
 
 

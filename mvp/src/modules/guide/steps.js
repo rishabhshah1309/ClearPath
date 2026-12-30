@@ -63,7 +63,7 @@ function placementGuide({ item, workspace, guided, ui }) {
 
 // Progress reflects the case state, independent of browsing the step list.
 export function practiceProgress({ practice, screen, item, ui, workspace }) {
-  if (!practice || !workspace || ['team', 'imports', 'placements', 'notifications', 'analytics'].includes(screen)) return '';
+  if (!practice || !workspace || ['rules', 'team', 'imports', 'placements', 'notifications', 'analytics'].includes(screen)) return '';
   if (!item && screen === 'queue' && workspace.total) return 'Practice · Open your campaign';
   let stage = ui.scanned ? 2 : 1;
   if (item) {
@@ -102,6 +102,12 @@ export function plan(ctx) {
     marketing && !(practice && !ws.total) && newDraft,
     me.permissions.includes('import') && link('imports', 'Import a tracker', 'Bring in previous Excel or CSV reviews. You can validate them before committing any rows.'),
     me.permissions.includes('manage') && link('team', 'Manage the team', 'Set product access, decision rights and reviewer availability.'));
+  if (screen === 'rules') return ui.editor ? task('Edit a rule',
+    step('.rule-editor', 'Define the check', 'Pick a condition and its scope. Enter literal phrases on separate lines and describe what a reviewer should do.'),
+    link('test-rule', 'Test a draft', 'Use a saved submission or paste representative copy. Check the draft result against the published rule.'),
+    link('publish-rule', 'Publish the tested draft', 'Record why you are changing the rule. Published checks apply to future submissions, imports and revisions.'))
+    : task('Manage rules', link('create-rule','Create a rule','Define a phrase or disclosure check for a product, channel or affiliate.'),
+      step('.rule-tools','Review changes','Find a rule, resume a draft or open History to see previous publications.'));
   if (screen === 'analytics') return task('Review analytics', step('.op-cards','Compare outcomes','Change the reporting period to compare decisions, approval speed and first-pass rates.'), step('.op-grid','Locate bottlenecks','Compare current workload with reviews waiting for edits.'));
   if (screen === 'notifications') return task('Notifications', step('.panel','Review your inbox','Filter for escalations, open a submission or mark updates as read.'));
   if (screen === 'imports') return task('Import reviews',

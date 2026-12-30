@@ -167,3 +167,22 @@ test('handoff opens the placement with a credential-free link and limits intake 
   ctx.item.status='resubmitted';
   assert.ok(targets(ctx).includes(mark('handoff')));
 });
+
+test('help answers rule management questions according to assigned permissions',()=>{
+  const ctx=context();
+  const q='How do I modify the rules?';
+  assert.equal(classify(q).label,'rules');
+  assert.match(ask(ctx,q).text,/lead/);
+  ctx.workspace.me.permissions.push('rules');
+  assert.equal(ask(ctx,q).target,mark('rules'));
+  ctx.screen='rules';
+  assert.ok(targets(ctx).includes(mark('create-rule')));
+  ctx.ui.editor=true;
+  assert.ok(targets(ctx).includes(mark('test-rule')));
+  assert.ok(targets(ctx).includes(mark('publish-rule')));
+});
+
+test('rule entry points preserve the workspace and only apply to the Compliance role',()=>{
+  assert.equal(accessUrl('demo','compliance',{workspaceId:'abc',view:'rules'}),'/demo/compliance?workspace=abc&view=rules');
+  assert.equal(accessUrl('live','marketing',{view:'rules'}),'/live/marketing');
+});

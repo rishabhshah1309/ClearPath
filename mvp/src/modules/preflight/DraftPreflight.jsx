@@ -49,6 +49,7 @@ export function useDraftPreflight(item = null) {
       }
       if (!preview) {
         const { input } = capture(form);
+        input.policyVersion = result.policyVersion;
         if (result.preflightId) input.preflightId = result.preflightId;
         await mutate(item ? 'revise' : 'submit', item, input, form);
       }
@@ -71,7 +72,7 @@ export function useDraftPreflight(item = null) {
     <div id="draft-findings" aria-live="polite">
       {checking && !report && <p className="ai-checking" role="status"><Icon name="sparkle" />
         {rulesOnly ? 'Running rule checks…' : 'Checking claims, evidence and any attached proof…'}</p>}
-      {report && <><h3>Draft preflight findings</h3>
+      {report && <><h3>Draft preflight findings</h3><small>Policy {report.policyVersion}</small>
         <Findings findings={report.findings} />
         <AIReport report={report.aiPreflight} />
       </>}

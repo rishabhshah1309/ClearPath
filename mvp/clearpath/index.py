@@ -4,7 +4,7 @@ from statistics import mean, median
 from uuid import uuid4
 
 from clearpath.common import AppError
-from clearpath.modules import assignment, team, analytics, lifecycle, notifications, ai_dispositions
+from clearpath.modules import assignment, team, analytics, lifecycle, notifications, ai_dispositions, rules, preflight
 from clearpath.modules.queue import BUSINESS_ZONE
 
 PAGE_SIZE = 25
@@ -105,11 +105,17 @@ def view(workspace, user, now, selected=None, query=None):
     today = now.astimezone(BUSINESS_ZONE).date().isoformat()
     events = notifications.inbox(workspace, user, summaries, today)
     result.update(today=today, unread=sum(not n["read"] for n in events), notifications=events[:100])
+    if query.get("list") == "rules":
+        result["ruleLibrary"] = rules.library(workspace, user)
+        result["ruleLibrary"]["examples"] = [
+            {k: r[k] for k in ("id", "title", "reference", "product", "channel")} for r in rows[:100]]
     if query.get("list") == "analytics" and user["role"] == "compliance":
         days = query.get("days", "30")
         if days not in ("7", "30", "90"):
             raise AppError(422, "Choose a reporting interval.")
         result["analytics"] = analytics.report(summaries, today, int(days))
+        result["analytics"]["ruleNames"] = {k: r["title"] for k, r in preflight.published(workspace).items()
+                                              if k in result["analytics"]["rules"] and rules.allowed(user, r)}
     active = ("submitted", "resubmitted", "in_review")
     result["totals"] = [sum(r["status"] in active[:2] for r in rows),
                         sum(r["status"] == "in_review" for r in rows),

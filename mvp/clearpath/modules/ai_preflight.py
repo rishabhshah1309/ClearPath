@@ -22,7 +22,7 @@ PROMPT = ("Run preflight on this marketing creative. Compare the attachment, if 
 def binding(user, details, version, proof_id, item_id=None, revision=None):
     # The client never supplies a trusted finding or a storage path.
     fields = [user["id"], item_id, revision, version["number"], version["copy"], version["evidence"],
-              details["product"], details["channel"], proof_id, version.get("policyVersion")]
+              details["product"], details["channel"], details.get("partner", ""), proof_id, version.get("policyVersion")]
     return hashlib.sha256(encode_json(fields)).hexdigest()
 
 
@@ -79,8 +79,8 @@ def prepare(store, budget_store, workspace, user, command, now):
         if command.get("product") not in user["products"]:
             raise AppError(403, "This product is outside your access.")
         details = intake_details(command)
-    draft = snapshot(details, command, previous["number"] + 1 if previous else 1, "")
-    response = {"findings": draft["findings"]}
+    draft = snapshot(details, command, previous["number"] + 1 if previous else 1, "", workspace=workspace)
+    response = {"findings": draft["findings"], "policyVersion": draft["policyVersion"]}
     prior = comparison.baseline(item, previous) if previous else None
     draft["proof"] = None
     if command.get("rulesOnly") is True:
@@ -104,7 +104,7 @@ def prepare(store, budget_store, workspace, user, command, now):
     draft["proof"] = {"id": proof_id} if proof else None
     scope = binding(user, details, draft, proof_id or None, item and item["id"], item and item["revision"])
     request = {"draft": {"product": details["product"], "channel": details["channel"],
-                         "copy": draft["copy"], "evidence": draft["evidence"]},
+                         "copy": draft["copy"], "evidence": draft["evidence"], "partner": details.get("partner", "")},
                "question": PROMPT, "includeProof": bool(proof)}
     assessments = []
     try:
@@ -126,6 +126,8 @@ def prepare(store, budget_store, workspace, user, command, now):
 def attach(store, workspace, user, command, item, now):
     version = item["versions"][-1]
     revision = command["action"] == "revise"
+    if command.get("policyVersion", version["policyVersion"]) != version["policyVersion"]:
+        raise AppError(409, "Compliance published new rules. Run preflight again before submitting.")
     ticket = command.get("preflightId")
     if not ticket:
         report = version["aiPreflight"] = dict(comparison.EMPTY)

@@ -43,7 +43,7 @@ export default function Imports({ go, demo }) {
   }
   async function commit() {
     setError('');
-    try { await mutate('import_reviews', null, { ...upload, sheet, header, mapping, rows: selected }); }
+    try { await mutate('import_reviews', null, { ...upload, sheet, header, mapping, policyVersion:preview.policyVersion, rows: selected }); }
     catch (failure) { setError(failure.message); }
   }
   return <><Intro title="Import reviews" detail="Bring an existing tracker into the review queue.">

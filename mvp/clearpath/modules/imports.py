@@ -154,7 +154,10 @@ def fingerprint(draft):
 
 
 def process(workspace, user, command, now, commit=False):
+    from clearpath.modules.preflight import version
     team.require(user, "import")
+    if commit and command.get("policyVersion", version(workspace)) != version(workspace):
+        raise AppError(409, "The published rules changed. Update the preview before importing.")
     name, checksum, sheets, sheet, rows = rows_from_file(command)
     headings = rows[0][1] if rows else []
     columns = {str(i): text[:100] for i, text in enumerate(headings) if text}
@@ -173,7 +176,7 @@ def process(workspace, user, command, now, commit=False):
         error = "Map each source column only once."
     elif any(not mapping.get(k) for k in REQUIRED):
         error = "Map all required columns to see the preview."
-    response = dict(sheets=sheets, sheet=sheet, columns=columns, mapping=mapping, required=REQUIRED,
+    response = dict(policyVersion=version(workspace), sheets=sheets, sheet=sheet, columns=columns, mapping=mapping, required=REQUIRED,
                     fields={k: v[0] for k, v in FIELDS.items()}, rows=[], issue=error)
     if error and not commit:
         return response
@@ -189,7 +192,7 @@ def process(workspace, user, command, now, commit=False):
                 "product": draft["product"][:40], "launch": draft["launch"][:20], "channel": draft["channel"][:40]}
         response["rows"].append(info)
         try:
-            findings = intake.draft_preflight(user["role"], draft)
+            findings = intake.draft_preflight(user["role"], draft, workspace)
             if draft["product"] not in user["products"]:
                 raise AppError(403, "Product outside your access.")
             source = {k: read_text(draft[k], FIELDS[k][0], 1000 if k == "notes" else 140, False)

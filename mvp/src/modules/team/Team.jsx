@@ -5,12 +5,12 @@ import { accessUrl } from '../../access.js';
 
 const products = ['Personal loan', 'Credit card', 'Mortgage'];
 const labels = { import: 'Import reviews', approve: 'Approve creative', assign: 'Reassign reviews',
-  release: 'Release placement holds', manage: 'Manage team and access' };
+  release: 'Release placement holds', rules: 'Manage and publish rules', manage: 'Manage team and access' };
 const actions = { add_member: 'Added', edit_member: 'Updated', rotate_member: 'Replaced access for', revoke_member: 'Revoked access for' };
 
 function Editor({ member, save, cancel }) {
   const [role, setRole] = useState(member.role || 'compliance');
-  const permissions = role === 'marketing' ? ['import'] : ['approve', 'assign', 'release', 'manage'];
+  const permissions = role === 'marketing' ? ['import'] : ['approve', 'assign', 'release', 'rules', 'manage'];
   function submit(event) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -28,7 +28,7 @@ function Editor({ member, save, cancel }) {
         <small>{role === 'marketing' ? 'Can submit, revise and correct creative for selected products.' :
           'Can review assigned work, request changes, verify corrections and place holds.'}</small>
         {permissions.map(p => <label key={p} className="check-field">
-          <input name="permissions" type="checkbox" value={p} defaultChecked={member.permissions?.includes(p) ?? (p === 'approve')} />{labels[p]}</label>)}
+          <input name="permissions" type="checkbox" disabled={member.id==="compliance" && p==="rules"} value={p} defaultChecked={member.permissions?.includes(p) ?? (p === 'approve')} />{labels[p]}</label>)}
         {role === 'compliance' && <label className="check-field"><input type="checkbox" name="available"
           defaultChecked={member.available ?? true} />Available for automatic assignment</label>}
       </fieldset>

@@ -18,6 +18,18 @@ From the [home page](https://clearpath-review-rose.vercel.app/), **Explore revie
 
 Request a change, switch to Marketing and send the sample revision. Compare highlighted copy, evidence and artwork side by side. Use **Open in Compliance** to return to the revised record. After approval, **Print summary** opens a printable decision history. **Download record** exports the structured JSON. Follow placement handoffs directly to the correction and verification forms. Holds are internal records and require separate coordination with the affiliate.
 
+## Rule management
+
+[Try rule management](https://clearpath-review-rose.vercel.app/?demo=rules) opens a separate demo when you click **Try rule management**. From the standard home page, select **Explore review queue → Rule management**. The Compliance lead has access by default. Under **Team & access**, grant **Manage and publish rules** to designated Compliance reviewers. They must have access to every product in a rule.
+
+1. Choose **Edit rule** or **Create rule**. In a demo, **Use example rule** fills in a check for instant approval claims and a matching test case.
+2. Set the product, channel, optional affiliate, priority, reviewer guidance and optional policy reference. A phrase check flags any listed phrase. A missing disclosure check flags copy when none of the listed phrases appear. Matching ignores case and extra spaces. The four existing checks can use additional phrases or a replacement condition.
+3. **Test rule** compares the draft with the active rule on pasted copy or the latest version of a recent saved submission. The test saves the draft and a result summary without retaining pasted copy or modifying the submission. Check both matching and non-matching examples. The server requires an in-scope test of the exact draft and a publication reason.
+4. **Publish rule** activates it in this workspace. To disable a rule, clear **Enabled when published**, test and publish the deactivation. **History** shows the previous and published definitions, test, reason, author and date. To roll back an edit, restore the previous definition as a draft, retest and publish.
+5. New preflights, imports, submissions and revisions use the published rules. Earlier versions keep their findings, dispositions and policy identifiers. If a rule changes after preview, refresh the preview before submitting.
+
+The editor supports up to 40 rules per workspace and 12 literal phrases per rule. It checks creative text. AI review of files and suggestions runs separately. Editing a check does not change the model instructions, approval permissions or review deadline logic.
+
 ## Interactive walkthrough and on-device help
 
 Choose **Start walkthrough → Use sample creative**. Run preflight, submit and use **Open in Compliance** in the same tab. Try asking **Why is approval blocked?** in **Help**. Use **Show me** to locate the finding. Request a change, revise in Marketing and approve the corrected version in Compliance. Open the placement record, simulate a discrepancy and follow the hold through independent verification and release. Return to the submission for **Download record**.

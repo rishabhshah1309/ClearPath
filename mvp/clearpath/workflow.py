@@ -50,7 +50,11 @@ def apply(workspace, role, command, now=None, actor=None, loads=None):
     if action == "assign":
         assignment.assign(workspace, item, actor, command, at)
     else:
-        transition(item, current, {**command, "_demo": workspace.get("mode") != "live"}, at)
+        data = {**command, "_demo": workspace.get("mode") != "live"}
+        if action == "revise":
+            transition(item, current, data, at, workspace)
+        else:
+            transition(item, current, data, at)
     if actor:
         item["activity"][-1].update(actor=actor["name"], actorId=actor["id"])
         if action in ("reject", "withdraw"):

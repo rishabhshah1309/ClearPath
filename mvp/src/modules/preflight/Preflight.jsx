@@ -11,7 +11,7 @@ export function Findings({ findings, dispositions = {}, onResolve, onRequest, on
     return <Notice key={finding.id} tone={disposition ? 'clear' : 'warn'}>
       <Badge color={disposition ? 'teal' : 'amber'}>{label}</Badge><strong className="finding-title">{finding.title}</strong>
       {finding.excerpt && <blockquote>{finding.excerpt}</blockquote>}<p>{finding.guidance}</p>
-      <a className="source" href={finding.source} target="_blank" rel="noopener noreferrer">{finding.label} ↗</a>
+      {finding.source ? <a className="source" href={finding.source} target="_blank" rel="noopener noreferrer">{finding.label} ↗</a> : <small>{finding.label}</small>}
       {disposition && <p className="disposition-note">{disposition.note}</p>}
       {onResolve && <div className="form-actions">{disposition
         ? <Button variant="secondary" onClick={() => onReopen(finding)}>Reopen finding</Button>

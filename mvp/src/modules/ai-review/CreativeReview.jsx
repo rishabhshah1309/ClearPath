@@ -8,6 +8,7 @@ function draftFields(item) {
   if (!form) throw new Error('Open a creative draft first.');
   return {
     product: item?.product || form.elements.product.value, channel: item?.channel || form.elements.channel.value,
+    partner: item?.partner || form.elements.partner?.value || "",
     copy: form.elements.copy.value.trim(), evidence: form.elements.evidence.value.trim(),
   };
 }

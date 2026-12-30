@@ -687,3 +687,37 @@ a.button { text-decoration:none; }
   .print-audit p { white-space:pre-wrap; margin:4pt 0; }
   .print-audit footer { margin-top:16pt; font-size:9pt; }
 }
+
+/* Policy library and test bench */
+.rules {container-type:inline-size; padding-bottom:70px; overflow-wrap:anywhere;}
+.rule-tools,.rule-line,.rule-tabs,.rule-title,.rule-checks {display:flex; flex-wrap:wrap; align-items:center; gap:10px;}
+.rule-tools,.rule-line {justify-content:space-between; padding:14px 0;}
+.rule-tools input {border:1px solid var(--line); border-radius:8px; padding:9px 12px; font-size:.86rem; max-width:100%;}
+.rule-tabs {gap:3px;}
+.rule-tabs button {border-radius:7px; color:var(--muted); background:none; border:0; min-height:38px; padding:6px 11px; font-size:.85rem; font-weight:650;}
+.rule-tabs span {margin-left:7px; font-size:.78rem; opacity:.85;}
+.rule-tabs button[aria-pressed=true] {color:white; background:var(--blue);}
+.rule-line {padding:19px 21px;}
+.rule-line+.rule-line,.rule-history+.rule-history {border-top:1px solid var(--line);}
+.rule-line>div {flex:1; min-width:min(250px,100%);}
+.rule-line p,.rule-hint,.rule-details p,.rule-history p,.rule-result p {font-size:.87rem; line-height:1.5; margin-top:5px;}
+.rules small,.rule-hint {color:var(--muted); display:block; font-size:.8rem; line-height:1.5;}
+.rules > .rule-hint {margin-top:15px; max-width:90ch;}
+.rule-editor {display:grid; grid-template-columns:minmax(0,1.06fr) minmax(0,1fr); align-items:start; gap:18px;}
+.rule-col {margin:0; padding:0; min-width:0; border:0; grid-template-columns:minmax(0,1fr);}
+.rule-editor .fields.stack {grid-template-columns:minmax(0,1fr);}
+.rule-editor .fields :is(input,textarea,select,label) {min-width:0; max-width:100%;}
+.rule-editor .fields textarea {min-height:66px;}
+.rules details summary {cursor:pointer; font-size:.87rem; font-weight:600; color:var(--blue-dark);}
+.rules details[open] summary,.rules details label {margin-bottom:10px;}
+.rule-history {padding:12px 0;}
+.rule-history .compare-grid {margin:14px 0; padding:14px; border-radius:10px; background:var(--canvas);}
+.rule-history h3 {margin-bottom:6px; color:var(--muted); font-size:.76rem; text-transform:uppercase;}
+.rule-result {display:grid; gap:8px; padding:14px; border-radius:9px; border:1px solid var(--line); background:var(--canvas);}
+.rule-verdict {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px;}
+.rule-verdict>div {padding:10px; border-radius:7px; background:var(--paper);}
+.rule-verdict strong {display:block; margin-top:4px; font-size:.95rem;}
+.rule-error {position:sticky; top:8px; z-index:4; color:var(--rose); background:var(--rose-tint); padding:12px; margin-bottom:15px; border:1px solid var(--rose); border-radius:10px;}
+.rules .button:disabled {cursor:not-allowed;}
+@container (max-width:760px) { .rule-editor {grid-template-columns:minmax(0,1fr);} }
+@container (max-width:480px) { .rule-tabs button {padding:6px; font-size:.78rem;} .rule-line {padding:14px;} .rules .intro {gap:8px;} }

@@ -158,7 +158,7 @@ def validated(response, copy, has_proof, *, comparing=False):
         raise AppError(502, "The model did not return a complete review. Try a more focused question.") from None
 
 
-def check_rewrite(data, copy, product, channel, question):
+def check_rewrite(data, copy, product, channel, question, partner="", workspace=None):
     """Protect standalone affiliate disclosures and independently check the proposed copy."""
     rewrite = data["rewrite"]
     restored = False
@@ -178,7 +178,7 @@ def check_rewrite(data, copy, product, channel, question):
                 restored = True
             else:
                 missing = True
-    checks = preflight.scan(rewrite, product, channel) if rewrite else []
+    checks = preflight.scan(rewrite, product, channel, partner, workspace) if rewrite else []
     return {**data, "rewrite": rewrite, "restoredDisclosure": restored, "changedDisclosure": missing,
             "rewriteChecks": [f["title"] for f in checks], **length_check(question, rewrite)}
 
@@ -210,7 +210,8 @@ def review(store, budget_store, workspace, user, command, now, *, draft_proof=No
             raise AppError(403, "This product is outside your access.")
         copy = read_text(draft.get("copy"), "creative copy", 5000)
         evidence = read_text(draft.get("evidence"), "offer evidence", 1800, False)
-        flags = preflight.scan(copy, product, channel)
+        partner = read_text(draft.get("partner"), "partner", 100, False)
+        flags = preflight.scan(copy, product, channel, partner, workspace)
         version, status = None, "draft"
     else:
         item = index.load(store, workspace, user, command.get("id"))
@@ -222,6 +223,8 @@ def review(store, budget_store, workspace, user, command, now, *, draft_proof=No
         flags = [f for f in current["findings"] if f["id"] not in current.get("dispositions", {})]
         if command.get("includeProof") is True and current.get("proof"):
             proof = store.read_proof(workspace["id"], current["proof"]["id"])
+    if saved_pair is not None or command.get("draft") is None:
+        partner = item.get("partner", "")
     if command.get("includeProof") is True and not proof:
         raise AppError(422, "Save the file with this version before including it in a review.")
     context = {"question": question, "priorDiscussion": history, "product": product, "channel": channel,
@@ -256,5 +259,5 @@ def review(store, budget_store, workspace, user, command, now, *, draft_proof=No
     body.update(store=False, max_output_tokens=limit, reasoning={"effort": "none"},
                 text={"format": {"type": "json_schema", "name": "creative_review", "strict": True, "schema": schema}})
     data = validated(send(key, body), copy, bool(proof), comparing=prior is not None)
-    return {**check_rewrite(data, copy, product, channel, question), "model": MODEL,
+    return {**check_rewrite(data, copy, product, channel, question, partner, workspace), "model": MODEL,
             "version": version, "includedProof": bool(proof), "remaining": remaining}

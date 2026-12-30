@@ -11,14 +11,15 @@ const stages = [
 ];
 
 export function Portal({ start, error }) {
+  const ruleDemo = new URLSearchParams(location.search).get('demo') === 'rules';
   return <div className="landing portal">
     <section className="hero">
       <div className="hero-copy">
         <div className="eyebrow">ClearPath Financial · Marketing operations</div>
-        <h1>Marketing compliance review</h1>
-        <p>See which campaigns need attention, review changes against the original evidence and keep a record of every decision.</p>
+        <h1>{ruleDemo?'Rule management':'Marketing compliance review'}</h1>
+        <p>{ruleDemo?'Edit a check or create a new one, compare results on sample creative and publish in your own demo workspace.':'See which campaigns need attention, review changes against the original evidence and keep a record of every decision.'}</p>
         <div className="hero-actions">
-          <Button onClick={()=>start('queue')} glyph="queue">Explore review queue</Button>
+          <Button onClick={()=>start(ruleDemo?'rules':'queue')} glyph={ruleDemo?'rules':'queue'}>{ruleDemo?'Try rule management':'Explore review queue'}</Button>
           <Button data-guide="tour" variant="secondary" glyph="guide" onClick={()=>start('tour')}>Start walkthrough</Button>
         </div>
         <small>Both demos use fictional campaigns. No sign-in required.</small>

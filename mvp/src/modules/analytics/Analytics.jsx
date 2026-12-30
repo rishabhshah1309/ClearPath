@@ -44,7 +44,7 @@ export default function Analytics({workspace:w,filters,setFilters,go}) {
       </Panel>
       <Panel title="Open workload by reviewer">{bars(reviewers.map(m=>[m.name,m.load]),'No eligible reviewers.')}
         <small>Includes assigned revisions and open placement cases.</small></Panel>
-      <Panel title="Rule matches by category">{bars(Object.entries(data.rules).map(([k,v])=>[rules[k]||k,v]),'No recorded rule matches.')}<small>All submitted versions</small></Panel>
+      <Panel title="Rule matches by category">{bars(Object.entries(data.rules).map(([k,v])=>[data.ruleNames?.[k]||rules[k]||k,v]),'No recorded rule matches.')}<small>All submitted versions</small></Panel>
       <Panel title="AI dispositions">{bars(Object.entries(data.ai).map(([k,v])=>[k==='requested'?'Revision requested':k[0].toUpperCase()+k.slice(1),v]),'No AI findings addressed yet.')}<small>Latest disposition per finding on each version</small></Panel>
       <Panel title="Submissions by channel">{bars(Object.entries(data.channels),'No submissions yet.')}<small>All submissions in your product scope</small></Panel>
     </div>

@@ -41,6 +41,7 @@ export function accessUrl(mode, role, { workspaceId, recordId, token, view } = {
   const query = new URLSearchParams();
   if (workspaceId) query.set('workspace', workspaceId);
   if (recordId) query.set('review', recordId);
+  if (!recordId && role === 'compliance' && view === 'rules') query.set('view', view);
   if (view === 'placement' && recordId || view === 'intake' && mode === 'demo' && role === 'marketing' && !recordId) query.set('view', view);
   const search = query.toString();
   const fragment = token ? '#session=' + encodeURIComponent(token) : '';
@@ -58,7 +59,8 @@ export function pageAccess() {
   const role = path?.[2] || null;
   const token = fromLink || legacy || (role ? savedAccess(mode, role, workspaceId) : null);
   if (fromLink) history.replaceState(null, '', location.pathname + location.search);
-  const view = recordId && query.get('view')==='placement' ? 'placement' :
+  const view = !recordId && role==='compliance' && query.get('view')==='rules' ? 'rules' :
+    recordId && query.get('view')==='placement' ? 'placement' :
     !recordId && mode==='demo' && role==='marketing' && query.get('view')==='intake' ? 'intake' : null;
   return { mode, role, workspaceId, recordId, token, view };
 }

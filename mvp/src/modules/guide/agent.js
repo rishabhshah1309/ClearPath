@@ -8,6 +8,7 @@ const examples = {
   review: 'start a review|begin review|review a submission|claim a case|how to review a creative|start reviewing',
   next: 'what should I do next|getting started|where do I begin|guide me|walk me through this|I am stuck|help me here|next step|what now|tell me what to do|where to start|help|what do i do|walkthrough',
   import: 'import reviews|imported data|imported records|excel|move my excel backlog into the system|migration|upload excel tracker|spreadsheet|migrate csv|xlsx|column mapping|duplicate rows|workbook|bring over previous items|previous approvals|header row',
+  rules: 'how do I modify the rules|edit rules|change compliance rules|test rule|publish a rule|manage rules|new preflight rule|rule management|change policy|create rules',
   team: 'add a user|invite a teammate|team permissions|change role|revoke access|manage users|access link|new reviewer account|replace a link|remove member|product access',
   assignment: 'who is assigned|change reviewer|assign a reviewer|who owns this|reassign work|workload balancing|unassigned|who reviews my creative|routing|claim work|not my review',
   draft: 'new submission|create a campaign|submit an ad|start a new creative|submit for review|new marketing request|add creative',
@@ -112,6 +113,9 @@ export function explain(topic, context, current) {
     case 'import': return ask((has('import') ? 'Open Import reviews.' : 'A Marketing member with import permission can open Import reviews.') +
       ' Upload XLSX or UTF-8 CSV, up to 250 rows and 2 MB. Match the header and required columns, then select valid rows. Duplicate IDs or matching creatives are skipped. Historical approvals require a fresh review.',
       screen === 'imports' ? current.target : has('import') ? mark('imports') : undefined);
+    case 'rules': return has('rules')
+      ? ask('Open Rule management in Compliance. Edit a check or create one. Test it on pasted or saved copy, then add a reason and publish. Only future versions use the new policy.', screen==='rules' ? current.target : mark('rules'))
+      : ask('Ask the Compliance lead for rule management access. They can grant it under Team & access for the relevant products.');
     case 'team': return ask((has('manage') ? 'Open Team & access.' : 'Ask a Compliance lead with team management access.') +
       ' Add or edit a member, select products and grant only needed permissions. Role changes replace access links. Revocation invalidates the link and clears assignments.',
       screen === 'team' ? current.target : has('manage') ? mark('team') : undefined);
